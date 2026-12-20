@@ -1,0 +1,13 @@
+<Project>
+  <!-- Shared settings for every project under this folder. MSBuild picks this file up automatically. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <IsAotCompatible>true</IsAotCompatible>
+    <RootNamespace>Phonolite</RootNamespace>
+    <!-- Any warning fails the build, including IL2xxx/IL3xxx trimming and NativeAOT warnings. -->
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+</Project>
