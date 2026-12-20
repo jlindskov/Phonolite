@@ -1,4 +1,5 @@
 ﻿using Brutal.Numerics;
+using Phonolite.Events;
 
 namespace Phonolite.Platform;
 
@@ -14,4 +15,6 @@ public interface IWindow : IDisposable
     bool CloseRequested { get; }
 
     void PollEvents();
+    
+    event Action<Event>? EventRaised;
 }

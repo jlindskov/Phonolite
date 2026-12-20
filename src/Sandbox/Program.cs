@@ -9,4 +9,5 @@ Log.Core.Info($"{EngineInfo.Name} {EngineInfo.Version} starting");
 
 
 using var window = WindowFactory.Create(new WindowSpecification { Title = "Sandbox" });
+window.EventRaised += e => Log.Core.Trace(e.ToString());
 while (!window.CloseRequested) window.PollEvents();

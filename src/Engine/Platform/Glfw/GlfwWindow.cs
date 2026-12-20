@@ -1,6 +1,8 @@
 ﻿using Brutal.GlfwApi;
 using Brutal.Numerics;
 using Phonolite.Core;
+using Phonolite.Events;
+using Phonolite.Input;
 using GlfwApi = Brutal.GlfwApi.Glfw;
 using NativeWindow = Brutal.GlfwApi.GlfwWindow;
 
@@ -16,6 +18,8 @@ internal sealed class GlfwWindow : IWindow
 
     // Internal so the Vulkan and ImGui backends (same assembly) can reach it; Sandbox never sees it.
     internal NativeWindow NativeWindow { get; }
+
+    public event Action<Event>? EventRaised;
 
     private bool _disposed;
 
@@ -49,13 +53,24 @@ internal sealed class GlfwWindow : IWindow
             throw;
         }
 
+        // Each GLFW callback is translated into a Phonolite event here. This is the backend boundary:
+        // no Glfw* type gets past this class.
+        NativeWindow.OnClose += OnClose;
         NativeWindow.OnIconify += OnIconify;
+        NativeWindow.OnSize += OnResize;
+        NativeWindow.OnFramebufferSize += OnFramebufferResize;
+        NativeWindow.OnKey += OnKey;
+        NativeWindow.OnChar += OnChar;
+        NativeWindow.OnMouseButton += OnMouseButton;
+        NativeWindow.OnCursorPos += OnCursorPos;
+        NativeWindow.OnScroll += OnScroll;
 
         Log.Core.Info($"Window '{specification.Title}' opened ({Size.X}x{Size.Y}, framebuffer {FrameBufferSize.X}x{FrameBufferSize.Y})");
     }
 
     public void PollEvents()
     {
+        // GLFW calls the handlers below from inside this call.
         GlfwApi.PollEvents();
     }
 
@@ -71,21 +86,78 @@ internal sealed class GlfwWindow : IWindow
         Log.Core.Info("Window closed, GLFW terminated");
     }
 
+    private void Raise(Event e) => EventRaised?.Invoke(e);
+
+    // ---- Window ----
+
+    private void OnClose(NativeWindow _) => Raise(new WindowClosedEvent());
+
+    private void OnIconify(NativeWindow _, GlfwIconifyEvent iconify)
+    {
+        Event? e = iconify switch
+        {
+            GlfwIconifyEvent.Iconified => new WindowMinimizedEvent(true),
+            GlfwIconifyEvent.Restored => new WindowMinimizedEvent(false),
+            _ => null,
+        };
+
+        if (e is not null)
+            Raise(e);
+    }
+
+    private void OnResize(NativeWindow _, int2 size) => Raise(new WindowResizedEvent(size));
+
+    private void OnFramebufferResize(NativeWindow _, int2 size) => Raise(new FramebufferResizedEvent(size));
+
+    // ---- Keyboard ----
+
+    private void OnKey(NativeWindow _, GlfwKey key, int scancode, GlfwKeyAction action, GlfwModifier mods)
+    {
+        var phonoliteKey = (Key)key; // Key uses GLFW's numbers, so a cast is the whole translation.
+
+        Event? e = action switch
+        {
+            GlfwKeyAction.Press => new KeyPressedEvent(phonoliteKey, isRepeat: false),
+            GlfwKeyAction.Repeat => new KeyPressedEvent(phonoliteKey, isRepeat: true),
+            GlfwKeyAction.Release => new KeyReleasedEvent(phonoliteKey),
+            _ => null, // GLFW's docs say future releases may add more key actions.
+        };
+
+        if (e is not null)
+            Raise(e);
+    }
+
+    private void OnChar(NativeWindow _, uint codepoint) => Raise(new KeyTypedEvent(codepoint));
+
+    // ---- Mouse ----
+
+    private void OnMouseButton(NativeWindow _, GlfwMouseButton button, GlfwButtonAction action, GlfwModifier mods)
+    {
+        var phonoliteButton = (MouseButton)button;
+        if (!Enum.IsDefined(phonoliteButton))
+            return; // Buttons 6-8: GLFW has them, Phonolite doesn't name them yet.
+
+        Event? e = action switch
+        {
+            GlfwButtonAction.Press => new MouseButtonPressedEvent(phonoliteButton),
+            GlfwButtonAction.Release => new MouseButtonReleasedEvent(phonoliteButton),
+            _ => null,
+        };
+
+        if (e is not null)
+            Raise(e);
+    }
+
+    // GLFW reports the mouse in doubles; the rest of the engine (ImGui, cameras, shaders) works in floats,
+    // so convert once here at the boundary.
+    private void OnCursorPos(NativeWindow _, double2 pos) => Raise(new MouseMovedEvent(ToFloat2(pos)));
+
+    private void OnScroll(NativeWindow _, double2 offset) => Raise(new MouseScrolledEvent(ToFloat2(offset)));
+
+    private static float2 ToFloat2(double2 v) => new((float)v.X, (float)v.Y);
+
     private static void OnError(GlfwErrorCode error, string description)
     {
         Log.Core.Error($"GLFW {error}: {description}");
-    }
-
-    private static void OnIconify(NativeWindow window, GlfwIconifyEvent iconifyEvent)
-    {
-        switch (iconifyEvent)
-        {
-            case GlfwIconifyEvent.Iconified:
-                Log.Core.Info("Window minimized");
-                break;
-            case GlfwIconifyEvent.Restored:
-                Log.Core.Info("Window restored");
-                break;
-        }
     }
 }
