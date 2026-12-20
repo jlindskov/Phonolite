@@ -1,4 +1,5 @@
-﻿using Brutal.GlfwApi;
+﻿using System.Runtime.InteropServices;
+using Brutal.GlfwApi;
 using Brutal.Numerics;
 using Phonolite.Core;
 using Phonolite.Events;
@@ -8,7 +9,7 @@ using NativeWindow = Brutal.GlfwApi.GlfwWindow;
 
 namespace Phonolite.Platform.Glfw;
 
-internal sealed class GlfwWindow : IWindow
+internal sealed class GlfwWindow : IWindow, IVulkanSurfaceSource
 {
     // Forwarded to BRUTAL's window, which keeps these current through its own GLFW callbacks.
     public int2 Size => NativeWindow.Size;
@@ -16,7 +17,8 @@ internal sealed class GlfwWindow : IWindow
     public bool IsMinimized => NativeWindow.IsIconified;
     public bool CloseRequested => NativeWindow.ShouldClose;
 
-    // Internal so the Vulkan and ImGui backends (same assembly) can reach it; Sandbox never sees it.
+    // Internal so the ImGui backend (same assembly) can reach it later; Sandbox never sees it.
+    // The Vulkan renderer doesn't need it: it goes through IVulkanSurfaceSource instead.
     internal NativeWindow NativeWindow { get; }
 
     public event Action<Event>? EventRaised;
@@ -84,6 +86,32 @@ internal sealed class GlfwWindow : IWindow
         GlfwApi.ErrorCallback -= OnError;
         GlfwApi.Terminate();
         Log.Core.Info("Window closed, GLFW terminated");
+    }
+
+    // ---- Vulkan surface (IVulkanSurfaceSource) ----
+
+    public unsafe IReadOnlyCollection<string> RequiredVulkanInstanceExtensions
+    {
+        get
+        {
+            // GLFW returns an array of C strings it owns; copy them into managed strings.
+            byte** names = GlfwApi.GetRequiredInstanceExtensions(out uint count);
+            if (names == null)
+                throw new InvalidOperationException("GLFW found no Vulkan support on this system (is a Vulkan driver installed?)");
+
+            var extensions = new string[count];
+            for (int i = 0; i < count; i++)
+                extensions[i] = Marshal.PtrToStringUTF8((nint)names[i])!;
+            return extensions;
+        }
+    }
+
+    public ulong CreateVulkanSurface(nint vkInstance)
+    {
+        int result = GlfwApi.CreateWindowSurface(vkInstance, NativeWindow, out ulong surface);
+        if (result != 0) // 0 is VK_SUCCESS; Platform deliberately doesn't reference Vulkan types
+            throw new InvalidOperationException($"Failed to create a Vulkan surface for the window (VkResult {result})");
+        return surface;
     }
 
     private void Raise(Event e) => EventRaised?.Invoke(e);

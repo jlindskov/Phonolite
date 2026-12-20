@@ -1,6 +1,7 @@
 ﻿using Phonolite.Events;
 using Phonolite.InputSystem;
 using Phonolite.Platform;
+using Phonolite.Rendering;
 
 namespace Phonolite.Core;
 
@@ -12,6 +13,7 @@ namespace Phonolite.Core;
 public sealed class Application : IDisposable
 {
     public IWindow Window { get; }
+    public IRenderer Renderer { get; }
 
     private readonly ApplicationSpecification _specification;
     private readonly LayerStack _layerStack;
@@ -22,7 +24,19 @@ public sealed class Application : IDisposable
     {
         _specification = specification;
         Input.Reset();
-        Window =WindowFactory.Create(specification.WindowSpecification);
+        Window = WindowFactory.Create(specification.WindowSpecification);
+
+        try
+        {
+            Renderer = RendererFactory.Create(Window);
+        }
+        catch
+        {
+            // Our Dispose never runs if the constructor throws, so close the window here.
+            Window.Dispose();
+            throw;
+        }
+
         Window.EventRaised += OnEvent; // Crest: m_Window->SetEventCallback(BIND_EVENT_FN(Application::RaiseEvent))
         _layerStack = new LayerStack(this);
     }
@@ -59,9 +73,11 @@ public sealed class Application : IDisposable
             return;
         _disposed = true;
 
-        _layerStack.DetachAll(); // layers first...
+        // Reverse order of creation: layers use the renderer, the renderer uses the window's surface.
+        _layerStack.DetachAll();
+        Renderer.Dispose();      // waits for the GPU to go idle first
         Window.EventRaised -= OnEvent;
-        Window.Dispose();        // ...then what they depend on
+        Window.Dispose();
     }
 
     private void OnEvent(Event e)
