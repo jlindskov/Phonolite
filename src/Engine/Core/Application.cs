@@ -1,5 +1,5 @@
-﻿using System.Diagnostics;
-using Phonolite.Events;
+﻿using Phonolite.Events;
+using Phonolite.InputSystem;
 using Phonolite.Platform;
 
 namespace Phonolite.Core;
@@ -21,7 +21,8 @@ public sealed class Application : IDisposable
     public Application(ApplicationSpecification specification)
     {
         _specification = specification;
-        Window = WindowFactory.Create(specification.WindowSpecification);
+        Input.Reset();
+        Window =WindowFactory.Create(specification.WindowSpecification);
         Window.EventRaised += OnEvent; // Crest: m_Window->SetEventCallback(BIND_EVENT_FN(Application::RaiseEvent))
         _layerStack = new LayerStack(this);
     }
@@ -32,16 +33,14 @@ public sealed class Application : IDisposable
     public void Run()
     {
         Log.Core.Info($"{_specification.Name} running");
-        long lastTimestamp = Stopwatch.GetTimestamp();
+        Time.Start();
 
         while (_running)
         {
-            long now = Stopwatch.GetTimestamp();
-            float deltaTime = (float)Stopwatch.GetElapsedTime(lastTimestamp, now).TotalSeconds;
-            lastTimestamp = now;
-
-            Window.PollEvents(); // events are dispatched to OnEvent from inside this call
-            _layerStack.UpdateAll(deltaTime);
+            Time.Tick();         // new DeltaTime for this frame
+            Input.BeginFrame();  // forget last frame's pressed/released flags and mouse deltas
+            Window.PollEvents(); // events → OnEvent → Input, then layers (from inside this call)
+            _layerStack.UpdateAll(Time.DeltaTime);
 
             Thread.Sleep(1); // TODO(Step 6): remove once vsync/present throttles the loop
         }
@@ -67,6 +66,9 @@ public sealed class Application : IDisposable
 
     private void OnEvent(Event e)
     {
+        // Input state sees every event, before any layer can mark it Handled.
+        Input.OnEvent(e);
+
         // The application reacts first (like Crest's dispatcher in Application::RaiseEvent), without marking
         // the event handled, so layers still see it (e.g. to ask "save changes?" later).
         if (e is WindowClosedEvent)

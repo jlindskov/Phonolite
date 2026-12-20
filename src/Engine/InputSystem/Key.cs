@@ -1,4 +1,4 @@
-namespace Phonolite.Input;
+namespace Phonolite.InputSystem;
 
 /// <summary>
 /// Keyboard keys, independent of any windowing backend.

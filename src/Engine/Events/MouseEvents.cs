@@ -1,5 +1,5 @@
 ﻿using Brutal.Numerics;
-using Phonolite.Input;
+using Phonolite.InputSystem;
 
 namespace Phonolite.Events;
 

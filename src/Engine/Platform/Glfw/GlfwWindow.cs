@@ -2,7 +2,7 @@
 using Brutal.Numerics;
 using Phonolite.Core;
 using Phonolite.Events;
-using Phonolite.Input;
+using Phonolite.InputSystem;
 using GlfwApi = Brutal.GlfwApi.Glfw;
 using NativeWindow = Brutal.GlfwApi.GlfwWindow;
 

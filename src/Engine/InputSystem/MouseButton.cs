@@ -1,4 +1,4 @@
-namespace Phonolite.Input;
+namespace Phonolite.InputSystem;
 
 /// <summary>
 /// Mouse buttons, independent of any windowing backend.
