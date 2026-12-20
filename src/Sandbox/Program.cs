@@ -1,13 +1,16 @@
 ﻿using Phonolite;
 using Phonolite.Core;
 using Phonolite.Platform;
+using Phonolite.Sandbox;
 
-// Crest did this in EntryPoint.h before creating the Application. It moves into Application in Step 4.
+// Logging starts before the Application so its constructor can already log. (Crest: EntryPoint.h)
 Log.Initialize();
-
 Log.Core.Info($"{EngineInfo.Name} {EngineInfo.Version} starting");
 
-
-using var window = WindowFactory.Create(new WindowSpecification { Title = "Sandbox" });
-window.EventRaised += e => Log.Core.Trace(e.ToString());
-while (!window.CloseRequested) window.PollEvents();
+using var app = new Application(new ApplicationSpecification
+{
+    Name = "Sandbox",
+    WindowSpecification = new WindowSpecification { Title = "Sandbox", Resizable = true },
+});
+app.PushLayer(new SandboxLayer());
+app.Run();

@@ -1,0 +1,77 @@
+﻿using System.Diagnostics;
+using Phonolite.Events;
+using Phonolite.Platform;
+
+namespace Phonolite.Core;
+
+/// <summary>
+/// Owns the window and the layer stack, and runs the main loop.
+/// Not a singleton (unlike Crest's Application::Get()): layers reach it through Layer.App.
+/// Sealed on purpose: games add behaviour by pushing layers, not by subclassing.
+/// </summary>
+public sealed class Application : IDisposable
+{
+    public IWindow Window { get; }
+
+    private readonly ApplicationSpecification _specification;
+    private readonly LayerStack _layerStack;
+    private bool _running = true;
+    private bool _disposed;
+
+    public Application(ApplicationSpecification specification)
+    {
+        _specification = specification;
+        Window = WindowFactory.Create(specification.WindowSpecification);
+        Window.EventRaised += OnEvent; // Crest: m_Window->SetEventCallback(BIND_EVENT_FN(Application::RaiseEvent))
+        _layerStack = new LayerStack(this);
+    }
+
+    public void PushLayer(Layer layer) => _layerStack.PushLayer(layer);
+    public void PushOverlay(Layer layer) => _layerStack.PushOverlay(layer);
+
+    public void Run()
+    {
+        Log.Core.Info($"{_specification.Name} running");
+        long lastTimestamp = Stopwatch.GetTimestamp();
+
+        while (_running)
+        {
+            long now = Stopwatch.GetTimestamp();
+            float deltaTime = (float)Stopwatch.GetElapsedTime(lastTimestamp, now).TotalSeconds;
+            lastTimestamp = now;
+
+            Window.PollEvents(); // events are dispatched to OnEvent from inside this call
+            _layerStack.UpdateAll(deltaTime);
+
+            Thread.Sleep(1); // TODO(Step 6): remove once vsync/present throttles the loop
+        }
+    }
+
+    /// <summary>Ends Run() after the current frame.</summary>
+    public void Close()
+    {
+        Log.Core.Trace("Application closing");
+        _running = false;
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+            return;
+        _disposed = true;
+
+        _layerStack.DetachAll(); // layers first...
+        Window.EventRaised -= OnEvent;
+        Window.Dispose();        // ...then what they depend on
+    }
+
+    private void OnEvent(Event e)
+    {
+        // The application reacts first (like Crest's dispatcher in Application::RaiseEvent), without marking
+        // the event handled, so layers still see it (e.g. to ask "save changes?" later).
+        if (e is WindowClosedEvent)
+            Close();
+
+        _layerStack.DispatchEvent(e);
+    }
+}
