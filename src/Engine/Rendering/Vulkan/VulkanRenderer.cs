@@ -37,9 +37,14 @@ internal sealed class VulkanRenderer : IRenderer
 
     private FrameData CurrentFrame => _frames[_frameIndex];
 
-    public VulkanRenderer(IWindow window, IVulkanSurfaceSource surfaceSource)
+    public VulkanRenderer(IWindow window, IVulkanSurfaceSource surfaceSource, bool enableFrameCapture)
     {
         _window = window;
+
+        // Must come before the context: RenderDoc has to be loaded when the Vulkan instance is created.
+        if (enableFrameCapture)
+            RenderDocCapture.Initialize();
+
         _context = new VulkanContext(surfaceSource);
 
         _frames = new FrameData[FramesInFlight];

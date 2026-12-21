@@ -11,6 +11,7 @@ using var app = new Application(new ApplicationSpecification
 {
     Name = "Sandbox",
     WindowSpecification = new WindowSpecification { Title = "Sandbox", Resizable = true },
+    EnableFrameCapture = args.Contains("--renderdoc"),
 });
 app.PushLayer(new SandboxLayer());
 app.Run();

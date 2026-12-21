@@ -28,7 +28,7 @@ public sealed class Application : IDisposable
 
         try
         {
-            Renderer = RendererFactory.Create(Window);
+            Renderer = RendererFactory.Create(Window, specification.EnableFrameCapture);
         }
         catch
         {
