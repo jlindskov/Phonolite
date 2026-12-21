@@ -13,12 +13,30 @@ namespace Phonolite.Sandbox;
 /// </summary>
 public sealed class SandboxLayer : Layer
 {
-    private const float Speed = 5f; // units per second
+    // Clip-space units per second. The whole window is 2 units wide (-1..1), so 1 crosses half of it per second.
+    // Becomes world units once there's a camera (2.3).
+    private const float Speed = 1f;
 
     private float2 _position;
     private float _logTimer;
+    private MeshHandle _quad;
 
-    public override void OnAttach() => Log.App.Info($"{Name} attached. WASD move, Space jump, P pause, Esc quit");
+    public override void OnAttach()
+    {
+        // A quad, 0.5 wide, centred on the origin, a different colour in each corner. Positions are in clip
+        // space for now, where Y points down (Vulkan), so vertex 0 is the top-left.
+        ReadOnlySpan<Vertex> vertices =
+        [
+            new(new float3(-0.25f, -0.25f, 0f), new float3(1f, 0f, 0f)),   // top-left: red
+            new(new float3(0.25f, -0.25f, 0f), new float3(0f, 1f, 0f)),    // top-right: green
+            new(new float3(0.25f, 0.25f, 0f), new float3(0f, 0f, 1f)),     // bottom-right: blue
+            new(new float3(-0.25f, 0.25f, 0f), new float3(1f, 1f, 0f)),    // bottom-left: yellow
+        ];
+        ReadOnlySpan<uint> indices = [0, 1, 2, 2, 3, 0];   // two triangles sharing the 0-2 diagonal
+        _quad = App.Renderer.CreateMesh(vertices, indices);
+
+        Log.App.Info($"{Name} attached. WASD move, Space jump, P pause, Esc quit");
+    }
     public override void OnDetach() => Log.App.Info($"{Name} detached");
 
     public override void OnUpdate(float deltaTime)
@@ -54,7 +72,10 @@ public sealed class SandboxLayer : Layer
         }
     }
     
-    public override void OnRender(IRenderContext context) => context.DrawTriangle();
+    // _position is Y-up (W adds +Y); Vulkan's clip space is Y-down, so flip Y on the way in. The camera in 2.3
+    // takes over this job.
+    public override void OnRender(IRenderContext context) =>
+        context.DrawMesh(_quad, new float2(_position.X, -_position.Y));
 
     public override void OnEvent(Event e)
     {

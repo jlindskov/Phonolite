@@ -1,4 +1,5 @@
-﻿using Brutal.VulkanApi;
+﻿using Brutal;
+using Brutal.VulkanApi;
 using Brutal.VulkanApi.Abstractions;
 
 namespace Phonolite.Rendering.Vulkan;
@@ -11,11 +12,16 @@ internal sealed class VulkanPipeline : IDisposable
     private readonly VulkanContext _context;
     private bool _disposed = false; 
 
-    public unsafe VulkanPipeline(VulkanContext context, VkFormat colorFormat)
+    /// <param name="shaderName">Loads shaders/{name}.vert.spv and {name}.frag.spv (built from shaders/{name}.slang).</param>
+    /// <param name="pushConstantSize">
+    /// Size in bytes of the shader's push-constant struct, or 0 for none. Must match the C# struct that's pushed
+    /// (pass sizeof(YourStruct)). Vulkan guarantees at least 128 bytes.
+    /// </param>
+    public unsafe VulkanPipeline(VulkanContext context, VkFormat colorFormat, string shaderName, int pushConstantSize)
     {
         _context = context;
-        byte[] vertCode = LoadSpirv("triangle.vert.spv");
-        byte[] fragCode = LoadSpirv("triangle.frag.spv");
+        byte[] vertCode = LoadSpirv($"{shaderName}.vert.spv");
+        byte[] fragCode = LoadSpirv($"{shaderName}.frag.spv");
         
         VkShaderModule vert = ShaderModuleExtensions.FromSpirv(context.Device, vertCode, null);
         VkShaderModule frag = ShaderModuleExtensions.FromSpirv(context.Device, fragCode, null);
@@ -35,8 +41,20 @@ internal sealed class VulkanPipeline : IDisposable
         var viewportState = new VkPipelineViewportStateCreateInfo { ViewportCount = 1, ScissorCount = 1 };
         
         var vertexInput = new VkPipelineVertexInputStateCreateInfo();
-        Layout = context.Device.CreatePipelineLayout([], [], null);
-         Handle = context.Device.CreateGraphicsPipeline(
+        // One push-constant range, visible to both stages, starting at offset 0. The draw's PushConstants call
+        // must use the same stage flags. No descriptor sets yet (bindless textures add one in 2.5).
+        var pushConstants = new VkPushConstantRange
+        {
+            StageFlags = VkShaderStageFlags.VertexBit | VkShaderStageFlags.FragmentBit,
+            Offset = (ByteSize32)0,
+            Size = (ByteSize32)pushConstantSize,
+        };
+        Layout = pushConstantSize > 0
+            ? context.Device.CreatePipelineLayout([], [pushConstants], null)
+            : context.Device.CreatePipelineLayout([], [], null);
+        context.Device.SetDebugName(Layout, $"{shaderName} Pipeline Layout");
+
+        Handle = context.Device.CreateGraphicsPipeline(
             VkPipelineCache.NullHandle,
             new VkGraphicsPipelineCreateInfo
             {
@@ -57,7 +75,7 @@ internal sealed class VulkanPipeline : IDisposable
             null
         ); 
         
-        context.Device.SetDebugName(Handle, "Triangle Pipeline"); 
+        context.Device.SetDebugName(Handle, $"{shaderName} Pipeline");
     }
     
     

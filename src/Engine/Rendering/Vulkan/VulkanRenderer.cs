@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using Brutal.Numerics;
 using Brutal.VulkanApi;
 using Brutal.VulkanApi.Abstractions;
@@ -6,9 +8,9 @@ using Phonolite.Platform;
 namespace Phonolite.Rendering.Vulkan;
 
 /// <summary>
-/// The Vulkan implementation of IRenderer. Owns the context, the swapchain (with its depth image) and the
-/// frames in flight; records and presents one frame per BeginFrame/EndFrame pair, and rebuilds the swapchain
-/// itself when the window's framebuffer changes size.
+/// The Vulkan implementation of IRenderer. Owns the context, the swapchain (with its depth image), the
+/// frames in flight, the pipeline, the uploader and every mesh; records and presents one frame per
+/// BeginFrame/EndFrame pair, and rebuilds the swapchain itself when the window's framebuffer changes size.
 /// </summary>
 internal sealed class VulkanRenderer : IRenderer
 {
@@ -20,6 +22,8 @@ internal sealed class VulkanRenderer : IRenderer
     private readonly VulkanSwapchain _swapchain;
     private readonly VulkanPipeline _pipeline;
     private readonly VulkanRenderContext _renderContext;
+    private readonly VulkanUploader _uploader;
+    private readonly List<VulkanMesh> _meshes = [];   // index = MeshHandle.Id - 1; the render context reads the same list
 
     private int _frameIndex;   // which FrameData (0..FramesInFlight-1)
     private int _imageIndex;   // which swapchain image AcquireNextImageKHR gave us this frame
@@ -44,8 +48,10 @@ internal sealed class VulkanRenderer : IRenderer
 
         _swapchainSize = window.FrameBufferSize;
         _swapchain = new VulkanSwapchain(_context, _swapchainSize);
-        _pipeline = new VulkanPipeline(_context, _swapchain.Format);
-        _renderContext = new VulkanRenderContext(_pipeline);
+        _pipeline = new VulkanPipeline(_context, _swapchain.Format, "mesh", Unsafe.SizeOf<MeshPushConstants>());
+        _renderContext = new VulkanRenderContext(_pipeline, _meshes);
+
+        _uploader = new VulkanUploader(_context);
     }
 
     public string DeviceName => _context.DeviceName;
@@ -128,14 +134,14 @@ internal sealed class VulkanRenderer : IRenderer
                 DepthAttachment = &depthAttachment,
             }
         );
-        
+
         var extent = _swapchain.Extent;
         frame.CommandBuffer.SetViewport(0, [new VkViewport { Width = extent.Width, Height = extent.Height, MaxDepth = 1 }]);
         frame.CommandBuffer.SetScissor(0, [new VkRect2D(extent)]);
 
         _renderContext.Begin(frame.CommandBuffer);
         return _renderContext;
-        
+
     }
 
     public unsafe void EndFrame()
@@ -206,6 +212,22 @@ internal sealed class VulkanRenderer : IRenderer
         _frameIndex = (_frameIndex + 1) % FramesInFlight;
     }
 
+    public MeshHandle CreateMesh(ReadOnlySpan<Vertex> vertices, ReadOnlySpan<uint> indices)
+    {
+        Debug.Assert(vertices.Length > 0, "CreateMesh needs at least one vertex");
+        Debug.Assert(indices.Length > 0 && indices.Length % 3 == 0, "CreateMesh needs whole triangles (indices in 3s)");
+
+        int id = _meshes.Count + 1;   // 1-based, see MeshHandle
+
+        // Vertices are read through their address in the shader (vertex pulling); indices are bound the usual way.
+        var vertexBuffer = _uploader.Upload(vertices,
+            VkBufferUsageFlags.StorageBufferBit | VkBufferUsageFlags.ShaderDeviceAddressBit, $"Mesh {id} vertices");
+        var indexBuffer = _uploader.Upload(indices, VkBufferUsageFlags.IndexBufferBit, $"Mesh {id} indices");
+
+        _meshes.Add(new VulkanMesh(vertexBuffer, indexBuffer, indices.Length));
+        return new MeshHandle(id);
+    }
+
     public void Dispose()
     {
         if (_disposed)
@@ -214,11 +236,15 @@ internal sealed class VulkanRenderer : IRenderer
 
         _context.Device.WaitIdle();   // the last frames may still be running on the GPU
 
+        // Everything holding VMA memory goes before the context, which destroys the allocator.
+        foreach (var mesh in _meshes)
+            mesh.Dispose();
+
         _pipeline.Dispose();
         foreach (var frame in _frames)
             frame.Dispose();
-
         _swapchain.Dispose();
+        _uploader.Dispose();
         _context.Dispose();
     }
 

@@ -17,7 +17,11 @@
     <!-- BaseIntermediateOutputPath (obj\), not IntermediateOutputPath: the SDK sets the latter only after this file is read. -->
     <ShaderOutputDir>$(BaseIntermediateOutputPath)shaders\</ShaderOutputDir>
     <SlangCompiler>$(VULKAN_SDK)\Bin\slangc.exe</SlangCompiler>
-    <SlangFlags>-target spirv -profile spirv_1_5 -emit-spirv-directly</SlangFlags>
+    <!--
+      -fvk-use-scalar-layout: structs in buffers are packed like C/C# (float3 = 12 bytes, no padding to 16),
+      so [StructLayout(Sequential)] structs such as Vertex match the shader byte for byte. Crest used it too.
+    -->
+    <SlangFlags>-target spirv -profile spirv_1_5 -emit-spirv-directly -fvk-use-scalar-layout</SlangFlags>
   </PropertyGroup>
 
   <ItemGroup>
@@ -29,10 +33,11 @@
   <!--
     Inputs/Outputs make this incremental: it only runs when a .slang file is newer than its .spv files
     (the same idea as DEPENDS in Crest's CMake). %(SlangShader.*) runs the Exec once per shader.
+    This file is an input too, so changing SlangFlags recompiles everything.
   -->
   <Target Name="CompileShaders"
           BeforeTargets="AssignTargetPaths"
-          Inputs="@(SlangShader)"
+          Inputs="@(SlangShader);$(MSBuildThisFileFullPath)"
           Outputs="@(SlangShader->'$(ShaderOutputDir)%(Filename).vert.spv');@(SlangShader->'$(ShaderOutputDir)%(Filename).frag.spv')">
 
     <Error Condition="'$(VULKAN_SDK)' == ''" Text="VULKAN_SDK is not set. Install the Vulkan SDK, then restart Rider so it sees the variable." />

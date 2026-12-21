@@ -102,12 +102,22 @@ internal sealed unsafe class VulkanContext : IDisposable
             ShaderDrawParameters = true,
         };
 
-        
-        // Both are core (and required) in Vulkan 1.3, but still have to be switched on.
-        // Later: BufferDeviceAddress + descriptor indexing (Vulkan12Features) for bindless, roadmap stage 2.
-        var features13 = new VkPhysicalDeviceVulkan13Features
+        // Buffer device addresses: shaders read buffers through pointers (vertex pulling, as in Crest).
+        // Later: the descriptor-indexing flags for bindless textures (2.5) go here too.
+        var features12 = new VkPhysicalDeviceVulkan12Features
         {
             Next = &features11,
+            BufferDeviceAddress = true,
+            // Lets buffer data use C-style packing (float3 = 12 bytes), which -fvk-use-scalar-layout in
+            // Shaders.targets compiles to. Without it, validation rejects any shader reading such a struct.
+            ScalarBlockLayout = true,
+        };
+
+        // Both are core (and required) in Vulkan 1.3, but still have to be switched on.
+        // The chain runs device -> 1.3 -> 1.2 -> 1.1, linked through Next (pNext in C++).
+        var features13 = new VkPhysicalDeviceVulkan13Features
+        {
+            Next = &features12,
             DynamicRendering = true,
             Synchronization2 = true,
         };
@@ -140,6 +150,8 @@ internal sealed unsafe class VulkanContext : IDisposable
                 Instance = Instance,
                 PhysicalDevice = PhysicalDevice,
                 Device = Device,
+                // Lets VMA hand out memory that ShaderDeviceAddressBit buffers can take an address of.
+                Flags = VmaAllocatorCreateFlags.BufferDeviceAddressBit,
                 VulkanApiVersion = (uint)VulkanHelpers.Api.VERSION_1_3,
             }
         );
