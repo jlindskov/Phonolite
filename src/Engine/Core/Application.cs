@@ -64,8 +64,11 @@ public sealed class Application : IDisposable
             _layerStack.UpdateAll(Time.DeltaTime);
 
             // BeginFrame returns false when there's nothing to draw (minimized, or the swapchain was just rebuilt).
-            if (Renderer.BeginFrame())
+            if (Renderer.BeginFrame() is { } context)
+            {
+                _layerStack.RenderAll(context); 
                 Renderer.EndFrame();
+            }
             
         }
     }

@@ -96,10 +96,18 @@ internal sealed unsafe class VulkanContext : IDisposable
         VulkanHelpers.AddSwapchainExtensions(deviceExtensions);
         VulkanHelpers.AddMandatoryIfSupportedDeviceExtensions(deviceExtensions, PhysicalDevice);
 
+        // SV_VertexID compiles to VertexIndex - BaseVertex in Slang, which needs this (Crest enabled it too).
+        var features11 = new VkPhysicalDeviceVulkan11Features
+        {
+            ShaderDrawParameters = true,
+        };
+
+        
         // Both are core (and required) in Vulkan 1.3, but still have to be switched on.
         // Later: BufferDeviceAddress + descriptor indexing (Vulkan12Features) for bindless, roadmap stage 2.
         var features13 = new VkPhysicalDeviceVulkan13Features
         {
+            Next = &features11,
             DynamicRendering = true,
             Synchronization2 = true,
         };

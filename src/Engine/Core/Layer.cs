@@ -1,4 +1,5 @@
 ﻿using Phonolite.Events;
+using Phonolite.Rendering;
 
 namespace Phonolite.Core;
 
@@ -18,6 +19,8 @@ public abstract class Layer
     public virtual void OnDetach() { }
     public virtual void OnUpdate(float deltaTime) { }
     public virtual void OnEvent(Event e) { }
+    
+    public virtual void OnRender(IRenderContext context) { }
 
     public override string ToString() => Name;
 }

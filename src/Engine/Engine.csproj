@@ -13,4 +13,6 @@
     <PackageReference Include="Ahwoo.BRUTAL.Vulkan.Vma" Version="2026.10.3" />
   </ItemGroup>
 
+  <Import Project="Shaders.targets" />
+
 </Project>

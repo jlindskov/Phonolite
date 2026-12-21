@@ -1,0 +1,61 @@
+<Project>
+
+  <!--
+    Compiles every shaders/*.slang file to SPIR-V at build time, then copies the results to the
+    output folder as shaders/<name>.vert.spv and shaders/<name>.frag.spv.
+
+    Each .slang file must have a [shader("vertex")] vertexMain and a [shader("fragment")] fragmentMain.
+    Each stage is compiled separately, so the entry point in every .spv is named "main". That's the
+    name BRUTAL's Presets.ShaderStage.Vertex/Fragment expect.
+
+    Because the .spv files are copied to Engine's output, anything referencing Engine (Sandbox) gets
+    them too, the same way it gets NuGet native libraries.
+  -->
+
+  <PropertyGroup>
+    <ShaderSourceDir>$(MSBuildThisFileDirectory)..\..\shaders\</ShaderSourceDir>
+    <!-- BaseIntermediateOutputPath (obj\), not IntermediateOutputPath: the SDK sets the latter only after this file is read. -->
+    <ShaderOutputDir>$(BaseIntermediateOutputPath)shaders\</ShaderOutputDir>
+    <SlangCompiler>$(VULKAN_SDK)\Bin\slangc.exe</SlangCompiler>
+    <SlangFlags>-target spirv -profile spirv_1_5 -emit-spirv-directly</SlangFlags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <SlangShader Include="$(ShaderSourceDir)*.slang" />
+    <!-- Shows the .slang files in Rider's solution view under Engine/shaders. -->
+    <None Include="@(SlangShader)" Link="shaders\%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <!--
+    Inputs/Outputs make this incremental: it only runs when a .slang file is newer than its .spv files
+    (the same idea as DEPENDS in Crest's CMake). %(SlangShader.*) runs the Exec once per shader.
+  -->
+  <Target Name="CompileShaders"
+          BeforeTargets="AssignTargetPaths"
+          Inputs="@(SlangShader)"
+          Outputs="@(SlangShader->'$(ShaderOutputDir)%(Filename).vert.spv');@(SlangShader->'$(ShaderOutputDir)%(Filename).frag.spv')">
+
+    <Error Condition="'$(VULKAN_SDK)' == ''" Text="VULKAN_SDK is not set. Install the Vulkan SDK, then restart Rider so it sees the variable." />
+    <Error Condition="!Exists('$(SlangCompiler)')" Text="slangc not found at $(SlangCompiler)." />
+
+    <MakeDir Directories="$(ShaderOutputDir)" />
+    <Exec Command="&quot;$(SlangCompiler)&quot; &quot;%(SlangShader.FullPath)&quot; $(SlangFlags) -entry vertexMain -stage vertex -o &quot;$(ShaderOutputDir)%(SlangShader.Filename).vert.spv&quot;" />
+    <Exec Command="&quot;$(SlangCompiler)&quot; &quot;%(SlangShader.FullPath)&quot; $(SlangFlags) -entry fragmentMain -stage fragment -o &quot;$(ShaderOutputDir)%(SlangShader.Filename).frag.spv&quot;" />
+  </Target>
+
+  <!--
+    Registers the .spv files as files to copy to the output. This runs every build, even when
+    CompileShaders was skipped as up to date, so the copy step always knows about them.
+    AssignTargetPaths is where MSBuild works out where each copied file goes, so add them before it.
+  -->
+  <Target Name="AddCompiledShadersToOutput" BeforeTargets="AssignTargetPaths" AfterTargets="CompileShaders">
+    <ItemGroup>
+      <_CompiledShader Include="@(SlangShader->'$(ShaderOutputDir)%(Filename).vert.spv');@(SlangShader->'$(ShaderOutputDir)%(Filename).frag.spv')" />
+      <!-- %(_CompiledShader.X), not %(X): inside a target an unqualified %(X) would batch over every None item. -->
+      <None Include="@(_CompiledShader)"
+            Link="shaders\%(_CompiledShader.Filename)%(_CompiledShader.Extension)"
+            CopyToOutputDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
+
+</Project>

@@ -18,6 +18,8 @@ internal sealed class VulkanRenderer : IRenderer
     private readonly VulkanContext _context;
     private readonly FrameData[] _frames;
     private readonly VulkanSwapchain _swapchain;
+    private readonly VulkanPipeline _pipeline;
+    private readonly VulkanRenderContext _renderContext;
 
     private int _frameIndex;   // which FrameData (0..FramesInFlight-1)
     private int _imageIndex;   // which swapchain image AcquireNextImageKHR gave us this frame
@@ -42,23 +44,25 @@ internal sealed class VulkanRenderer : IRenderer
 
         _swapchainSize = window.FrameBufferSize;
         _swapchain = new VulkanSwapchain(_context, _swapchainSize);
+        _pipeline = new VulkanPipeline(_context, _swapchain.Format);
+        _renderContext = new VulkanRenderContext(_pipeline);
     }
 
     public string DeviceName => _context.DeviceName;
 
     public void WaitIdle() => _context.Device.WaitIdle();
 
-    public unsafe bool BeginFrame()
+    public unsafe IRenderContext? BeginFrame()
     {
         // Minimized: the framebuffer is 0x0, and Vulkan can't make a swapchain that size. Skip the frame.
         var size = _window.FrameBufferSize;
         if (size.X == 0 || size.Y == 0)
-            return false;
+            return null;
 
         if (_swapchainOutOfDate || size != _swapchainSize)
         {
             if (!_swapchain.Recreate(size))
-                return false;   // the surface is 0x0 right now (minimizing); try again next frame
+                return null;   // the surface is 0x0 right now (minimizing); try again next frame
             _swapchainSize = size;
             _swapchainOutOfDate = false;
         }
@@ -77,14 +81,14 @@ internal sealed class VulkanRenderer : IRenderer
             // Nothing was acquired and the fence is still signalled (we haven't reset it yet),
             // so it's safe to skip this frame and rebuild at the start of the next one.
             _swapchainOutOfDate = true;
-            return false;
+            return null;
         }
 
         // Suboptimal still gave us an image (and signalled ImageAvailable), so draw this frame and rebuild after.
         if (result == VkResult.SuboptimalKHR)
             _swapchainOutOfDate = true;
         else if (result != VkResult.Success)
-            return false;
+            return null;
 
         // Only now that we're sure to submit: the submit is what signals the fence again.
         _context.Device.ResetFences([frame.InFlight]);
@@ -124,14 +128,21 @@ internal sealed class VulkanRenderer : IRenderer
                 DepthAttachment = &depthAttachment,
             }
         );
+        
+        var extent = _swapchain.Extent;
+        frame.CommandBuffer.SetViewport(0, [new VkViewport { Width = extent.Width, Height = extent.Height, MaxDepth = 1 }]);
+        frame.CommandBuffer.SetScissor(0, [new VkRect2D(extent)]);
 
-        return true;
+        _renderContext.Begin(frame.CommandBuffer);
+        return _renderContext;
+        
     }
 
     public unsafe void EndFrame()
     {
         var frame = CurrentFrame;
 
+        _renderContext.End();
         frame.CommandBuffer.EndRendering();
 
         TransitionImage(frame.CommandBuffer, _swapchain.GetImage(_imageIndex), Barriers.Color,
@@ -203,6 +214,7 @@ internal sealed class VulkanRenderer : IRenderer
 
         _context.Device.WaitIdle();   // the last frames may still be running on the GPU
 
+        _pipeline.Dispose();
         foreach (var frame in _frames)
             frame.Dispose();
 

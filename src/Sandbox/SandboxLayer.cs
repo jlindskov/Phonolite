@@ -2,6 +2,7 @@ using Brutal.Numerics;
 using Phonolite.Core;
 using Phonolite.Events;
 using Phonolite.InputSystem;
+using Phonolite.Rendering;
 
 namespace Phonolite.Sandbox;
 
@@ -52,6 +53,8 @@ public sealed class SandboxLayer : Layer
                          $"game time {Time.TotalTime:F1}s  real time {Time.UnscaledTotalTime:F1}s  |  frame {Time.FrameCount}");
         }
     }
+    
+    public override void OnRender(IRenderContext context) => context.DrawTriangle();
 
     public override void OnEvent(Event e)
     {

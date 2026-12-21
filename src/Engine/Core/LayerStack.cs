@@ -1,4 +1,5 @@
 ﻿using Phonolite.Events;
+using Phonolite.Rendering;
 
 namespace Phonolite.Core;
 
@@ -23,6 +24,8 @@ internal sealed class LayerStack(Application app)
         foreach (var layer in _layers)
             layer.OnUpdate(deltaTime);
     }
+    
+    
 
     /// <summary>Top-down: overlays (UI) get first pick and can stop the event reaching the game.</summary>
     public void DispatchEvent(Event e)
@@ -33,6 +36,13 @@ internal sealed class LayerStack(Application app)
             if (e.Handled)
                 break;
         }
+    }
+    
+    
+    public void RenderAll(IRenderContext ctx)
+    {
+        foreach (var layer in _layers)
+            layer.OnRender(ctx);
     }
 
     /// <summary>On shutdown: detach top-down, the reverse of how they were added.</summary>
