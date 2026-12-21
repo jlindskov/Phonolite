@@ -6,61 +6,97 @@ using Phonolite.Platform;
 namespace Phonolite.Rendering.Vulkan;
 
 /// <summary>
-/// The Vulkan implementation of IRenderer. In 6.1 it only owns the context (instance, device, queue, VMA);
-/// 6.2 adds the swapchain and frames in flight here.
+/// The Vulkan implementation of IRenderer. Owns the context, the swapchain (with its depth image) and the
+/// frames in flight; records and presents one frame per BeginFrame/EndFrame pair, and rebuilds the swapchain
+/// itself when the window's framebuffer changes size.
 /// </summary>
 internal sealed class VulkanRenderer : IRenderer
 {
-    private readonly VulkanContext _context;
-    private bool _disposed;
-    
     private const int FramesInFlight = 2;
-    private readonly FrameData[] _frames;
-    private int _frameIndex;
-    private VulkanSwapchain _swapchain;
-    private int _imageIndex = 0;
-    
-    FrameData GetCurrentFrame() { return _frames[_frameIndex]; }
 
+    private readonly IWindow _window;
+    private readonly VulkanContext _context;
+    private readonly FrameData[] _frames;
+    private readonly VulkanSwapchain _swapchain;
+
+    private int _frameIndex;   // which FrameData (0..FramesInFlight-1)
+    private int _imageIndex;   // which swapchain image AcquireNextImageKHR gave us this frame
+
+    // The size the swapchain was last built for. Compared with the window's size every frame; we keep our own
+    // copy rather than comparing with Extent, because the surface may clamp Extent to something slightly
+    // different, and that would trigger a rebuild every frame.
+    private int2 _swapchainSize;
+    private bool _swapchainOutOfDate;
+    private bool _disposed;
+
+    private FrameData CurrentFrame => _frames[_frameIndex];
 
     public VulkanRenderer(IWindow window, IVulkanSurfaceSource surfaceSource)
     {
+        _window = window;
         _context = new VulkanContext(surfaceSource);
-        
+
         _frames = new FrameData[FramesInFlight];
-        for (int i = 0; i < FramesInFlight; i++)
+        for (var i = 0; i < FramesInFlight; i++)
             _frames[i] = new FrameData(_context, i);
 
-        _frameIndex = 0;
-        _swapchain = new VulkanSwapchain(_context, window.FrameBufferSize);
-     
+        _swapchainSize = window.FrameBufferSize;
+        _swapchain = new VulkanSwapchain(_context, _swapchainSize);
     }
 
     public string DeviceName => _context.DeviceName;
 
     public void WaitIdle() => _context.Device.WaitIdle();
+
     public unsafe bool BeginFrame()
-    { 
-        var frame = GetCurrentFrame();
-        _context.Device.WaitForFence(frame.InFlight, -1);
-        
-        var result = _context.Device.AcquireNextImageKHR(_swapchain.Handle, -1, frame.ImageAvailable, VkFence.NullHandle, out _imageIndex);
-        
-        if (result is not (VkResult.Success or VkResult.SuboptimalKHR))
+    {
+        // Minimized: the framebuffer is 0x0, and Vulkan can't make a swapchain that size. Skip the frame.
+        var size = _window.FrameBufferSize;
+        if (size.X == 0 || size.Y == 0)
             return false;
 
-        var extent = _swapchain.Extent; 
-        
+        if (_swapchainOutOfDate || size != _swapchainSize)
+        {
+            if (!_swapchain.Recreate(size))
+                return false;   // the surface is 0x0 right now (minimizing); try again next frame
+            _swapchainSize = size;
+            _swapchainOutOfDate = false;
+        }
+
+        var frame = CurrentFrame;
+        _context.Device.WaitForFence(frame.InFlight, -1);
+
+        VkResult result;
+        try
+        {
+            result = _context.Device.AcquireNextImageKHR(
+                _swapchain.Handle, -1, frame.ImageAvailable, VkFence.NullHandle, out _imageIndex);
+        }
+        catch (VkResultError e) when (e.Result == VkResult.ErrorOutOfDateKHR)
+        {
+            // Nothing was acquired and the fence is still signalled (we haven't reset it yet),
+            // so it's safe to skip this frame and rebuild at the start of the next one.
+            _swapchainOutOfDate = true;
+            return false;
+        }
+
+        // Suboptimal still gave us an image (and signalled ImageAvailable), so draw this frame and rebuild after.
+        if (result == VkResult.SuboptimalKHR)
+            _swapchainOutOfDate = true;
+        else if (result != VkResult.Success)
+            return false;
+
+        // Only now that we're sure to submit: the submit is what signals the fence again.
         _context.Device.ResetFences([frame.InFlight]);
         frame.CommandBuffer.Reset();
         frame.CommandBuffer.Begin(VkCommandBufferUsageFlags.OneTimeSubmitBit);
-        TransitionImage(
-            frame.CommandBuffer,
-            _swapchain.GetImage(_imageIndex),
-            VkImageLayout.Undefined,
-            VkImageLayout.ColorAttachmentOptimal
-        );
-        
+
+        TransitionImage(frame.CommandBuffer, _swapchain.GetImage(_imageIndex), Barriers.Color,
+            VkImageLayout.Undefined, VkImageLayout.ColorAttachmentOptimal);
+        // Undefined each frame: last frame's depth values are thrown away, and the clear below rewrites them.
+        TransitionImage(frame.CommandBuffer, _swapchain.DepthImage, Barriers.Depth,
+            VkImageLayout.Undefined, VkImageLayout.DepthAttachmentOptimal);
+
         var colorAttachment = new VkRenderingAttachmentInfo
         {
             ImageView = _swapchain.GetImageView(_imageIndex),
@@ -69,38 +105,42 @@ internal sealed class VulkanRenderer : IRenderer
             StoreOp = VkAttachmentStoreOp.Store,
             ClearValue = new VkClearColorValue { Float32 = new float4(0.1f, 0.1f, 0.1f, 1.0f) },
         };
-        
+        var depthAttachment = new VkRenderingAttachmentInfo
+        {
+            ImageView = _swapchain.DepthView,
+            ImageLayout = VkImageLayout.DepthAttachmentOptimal,
+            LoadOp = VkAttachmentLoadOp.Clear,
+            StoreOp = VkAttachmentStoreOp.DontCare,   // nobody reads depth after the frame, so don't write it back
+            ClearValue = new VkClearDepthStencilValue { Depth = 1.0f },   // 1 = far plane
+        };
+
         frame.CommandBuffer.BeginRendering(
             new VkRenderingInfo
             {
-                RenderArea = new VkRect2D(extent),
+                RenderArea = new VkRect2D(_swapchain.Extent),
                 LayerCount = 1,
                 ColorAttachmentCount = 1,
                 ColorAttachments = &colorAttachment,
+                DepthAttachment = &depthAttachment,
             }
         );
 
-        
         return true;
     }
 
     public unsafe void EndFrame()
     {
-        var frame = GetCurrentFrame();
-        
+        var frame = CurrentFrame;
+
         frame.CommandBuffer.EndRendering();
-        
-        TransitionImage(
-            frame.CommandBuffer,
-            _swapchain.GetImage(_imageIndex),
-            VkImageLayout.ColorAttachmentOptimal,
-            VkImageLayout.PresentSrcKHR
-        );
+
+        TransitionImage(frame.CommandBuffer, _swapchain.GetImage(_imageIndex), Barriers.Color,
+            VkImageLayout.ColorAttachmentOptimal, VkImageLayout.PresentSrcKHR);
 
         frame.CommandBuffer.End();
-       
-        var signalSemaphore =  _swapchain.GetRenderFinished(_imageIndex);
-        
+
+        var renderFinished = _swapchain.GetRenderFinished(_imageIndex);
+
         var wait = new VkSemaphoreSubmitInfo
         {
             Semaphore = frame.ImageAvailable,
@@ -112,7 +152,7 @@ internal sealed class VulkanRenderer : IRenderer
         };
         var signal = new VkSemaphoreSubmitInfo
         {
-            Semaphore = signalSemaphore,
+            Semaphore = renderFinished,
             StageMask = VkPipelineStageFlags2.ColorAttachmentOutputBit,   // signal once the colour writes are done
         };
 
@@ -125,26 +165,34 @@ internal sealed class VulkanRenderer : IRenderer
             SignalSemaphoreInfoCount = 1,
             SignalSemaphoreInfos = &signal,
         };
-        
-        var swapchain = _swapchain.Handle;
-        var imageIndex = _imageIndex;
 
-        
         _context.GraphicsQueue.Submit2([submit], frame.InFlight);
 
-        _context.GraphicsQueue.PresentKHR(
-            new VkPresentInfoKHR
-            {
-                WaitSemaphoreCount = 1,
-                WaitSemaphores = &signalSemaphore,
-                SwapchainCount = 1,
-                Swapchains = &swapchain,
-                ImageIndices = &imageIndex,
-            }
-        );
-        
+        var swapchain = _swapchain.Handle;
+        var imageIndex = _imageIndex;
+        try
+        {
+            var result = _context.GraphicsQueue.PresentKHR(
+                new VkPresentInfoKHR
+                {
+                    WaitSemaphoreCount = 1,
+                    WaitSemaphores = &renderFinished,
+                    SwapchainCount = 1,
+                    Swapchains = &swapchain,
+                    ImageIndices = &imageIndex,
+                }
+            );
+            if (result == VkResult.SuboptimalKHR)
+                _swapchainOutOfDate = true;
+        }
+        catch (VkResultError e) when (e.Result == VkResult.ErrorOutOfDateKHR)
+        {
+            // The submit already happened, so the fence and semaphores are in a normal state:
+            // just rebuild next frame. (Only the present is in the try, on purpose.)
+            _swapchainOutOfDate = true;
+        }
+
         _frameIndex = (_frameIndex + 1) % FramesInFlight;
-        
     }
 
     public void Dispose()
@@ -152,44 +200,42 @@ internal sealed class VulkanRenderer : IRenderer
         if (_disposed)
             return;
         _disposed = true;
-        
-        _context.Device.WaitIdle();
 
+        _context.Device.WaitIdle();   // the last frames may still be running on the GPU
 
         foreach (var frame in _frames)
             frame.Dispose();
-        
+
         _swapchain.Dispose();
         _context.Dispose();
-
     }
-    
+
     // Deliberately coarse: waits for all earlier GPU work and blocks all later work.
     // Correct for any layout change; narrow the stages per transition if profiling ever shows it matters.
     private static unsafe void TransitionImage(
         CommandBuffer commandBuffer,
         VkImage image,
+        VkImageSubresourceRange range,
         VkImageLayout from,
         VkImageLayout to
     )
     {
-        
         var barrier = new VkImageMemoryBarrier2
         {
-            SrcStageMask = VkPipelineStageFlags2.AllCommandsBit, 
+            SrcStageMask = VkPipelineStageFlags2.AllCommandsBit,
             SrcAccessMask = VkAccessFlags2.MemoryWriteBit,
-            DstStageMask = VkPipelineStageFlags2.AllCommandsBit, 
+            DstStageMask = VkPipelineStageFlags2.AllCommandsBit,
             DstAccessMask = VkAccessFlags2.MemoryWriteBit | VkAccessFlags2.MemoryReadBit,
-            OldLayout = from, 
+            OldLayout = from,
             NewLayout = to,
-            Image = image, 
-            SubresourceRange = Barriers.Color,
+            Image = image,
+            SubresourceRange = range,
         };
-        
+
         commandBuffer.PipelineBarrier2(new VkDependencyInfo
         {
-            ImageMemoryBarrierCount = 1, 
-            ImageMemoryBarriers = &barrier
+            ImageMemoryBarrierCount = 1,
+            ImageMemoryBarriers = &barrier,
         });
     }
 }

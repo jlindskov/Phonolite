@@ -14,7 +14,11 @@ public interface IWindow : IDisposable
     bool IsMinimized { get; }
     bool CloseRequested { get; }
 
+    /// <summary>Handles pending events and returns at once. Used every frame.</summary>
     void PollEvents();
-    
+
+    /// <summary>Sleeps until at least one event arrives, then handles it. Used while minimized.</summary>
+    void WaitEvents();
+
     event Action<Event>? EventRaised;
 }

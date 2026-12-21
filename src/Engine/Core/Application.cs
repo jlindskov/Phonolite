@@ -53,9 +53,17 @@ public sealed class Application : IDisposable
         {
             Time.Tick();         // new DeltaTime for this frame
             Input.BeginFrame();  // forget last frame's pressed/released flags and mouse deltas
-            Window.PollEvents(); // events → OnEvent → Input, then layers (from inside this call)
+            // Events → OnEvent → Input, then layers (from inside these calls).
+            // While minimized nothing is presented, so vsync no longer paces the loop: sleep until an event
+            // (like the restore) arrives instead of spinning at 100% CPU.
+            if (Window.IsMinimized)
+                Window.WaitEvents();
+            else
+                Window.PollEvents();
+
             _layerStack.UpdateAll(Time.DeltaTime);
 
+            // BeginFrame returns false when there's nothing to draw (minimized, or the swapchain was just rebuilt).
             if (Renderer.BeginFrame())
                 Renderer.EndFrame();
             

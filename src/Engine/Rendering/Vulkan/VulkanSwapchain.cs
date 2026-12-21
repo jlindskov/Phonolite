@@ -1,34 +1,80 @@
 ﻿using System.Diagnostics.CodeAnalysis;
 using Brutal.Numerics;
 using Brutal.VulkanApi;
+using Brutal.VulkanApi.Abstractions;
+using Brutal.VulkanApi.Vma;
+using Phonolite.Core;
 
 namespace Phonolite.Rendering.Vulkan;
 
+/// <summary>
+/// The swapchain images, their views and render-finished semaphores, plus one depth image of the same size.
+/// Recreate() rebuilds all of it in place (resize), so the renderer's reference stays valid.
+/// </summary>
 internal sealed class VulkanSwapchain : IDisposable
 {
-    public VkSwapchainKHR Handle { get; private set; } 
-    
+    /// <summary>D32 float: guaranteed on desktop GPUs, no stencil. Same as Crest.</summary>
+    public const VkFormat DepthFormat = VkFormat.D32SFloat;
+
+    public VkSwapchainKHR Handle { get; private set; }
+
     public VkFormat Format { get; private set; }        // pipelines need it later (ColorAttachmentFormats)
     public VkExtent2D Extent { get; private set; }      // RenderArea, viewport
     public int ImageCount => _images.Length;
     public VkImage GetImage(int index) => _images[index];
     public VkImageView GetImageView(int index) => _imageViews[index];
     public VkSemaphore GetRenderFinished(int index) => _renderFinished[index];
-    VkImage[] _images;
-    VkImageView[] _imageViews;
-    VkSemaphore[] _renderFinished;
-    
+
+    public VkImage DepthImage => _depthImage;
+    public VkImageView DepthView => _depthView;
+
+    private VkImage[] _images;
+    private VkImageView[] _imageViews;
+    private VkSemaphore[] _renderFinished;
+
+    // One depth image is enough even with 2 frames in flight: the barrier at the start of each frame
+    // makes a frame wait until the previous one has finished with it.
+    private VkImage _depthImage;
+    private VmaAllocation _depthAllocation;
+    private VkImageView _depthView;
+
     private readonly VulkanContext _context;
-    
+    private bool _disposed;
+
     public VulkanSwapchain(VulkanContext context, int2 framebufferSize)
     {
         _context = context;
-        Create(framebufferSize);
-        
+        Create(framebufferSize, VkSwapchainKHR.NullHandle);
+    }
+
+    /// <summary>
+    /// Rebuilds the swapchain and depth image at a new size. Waits for the GPU first: a resize is rare,
+    /// so the stall is the simple, safe choice.
+    /// Returns false, changing nothing, when the surface is currently 0x0 (minimized); try again later.
+    /// </summary>
+    public bool Recreate(int2 framebufferSize)
+    {
+        // Ask the surface, not just the window: when minimizing, Windows reports a 0x0 surface before
+        // GLFW's framebuffer size catches up, and a 0x0 swapchain is invalid.
+        var current = _context.PhysicalDevice.GetSurfaceCapabilitiesKHR(_context.Surface).CurrentExtent;
+        if (current.Width == 0 || current.Height == 0)
+            return false;
+
+        _context.Device.WaitIdle();
+
+        var oldSwapchain = Handle;
+        DestroySizedResources();
+
+        // Passing the old swapchain lets the driver hand its resources over to the new one.
+        Create(framebufferSize, oldSwapchain);
+        _context.Device.DestroySwapchainKHR(oldSwapchain, null);
+
+        Log.Core.Trace($"Swapchain recreated at {Extent.Width}x{Extent.Height}");
+        return true;
     }
 
     [MemberNotNull(nameof(_images), nameof(_imageViews), nameof(_renderFinished))]
-    private void Create(int2 framebufferSize)
+    private void Create(int2 framebufferSize, VkSwapchainKHR oldSwapchain)
     {
         var capabilities = _context.PhysicalDevice.GetSurfaceCapabilitiesKHR(_context.Surface);
 
@@ -69,7 +115,7 @@ internal sealed class VulkanSwapchain : IDisposable
         }
         Format = chosen.Format;
         Extent = extent;
-        
+
         Handle = _context.Device.CreateSwapchainKHR(
             new VkSwapchainCreateInfoKHR
             {
@@ -85,41 +131,113 @@ internal sealed class VulkanSwapchain : IDisposable
                 CompositeAlpha = compositeAlpha,
                 PresentMode = VkPresentModeKHR.FifoKHR,
                 Clipped = true,
+                OldSwapchain = oldSwapchain,
             },
             null
         );
+        _context.Device.SetDebugName(Handle, "Swapchain");
 
         _images = new VkImage[_context.Device.GetSwapchainImagesKHR_Count(Handle)];
         _context.Device.GetSwapchainImagesKHR_Write(Handle, _images);
-        
+
         _imageViews = new VkImageView[_images.Length];
+        _renderFinished = new VkSemaphore[_images.Length];
         for (var i = 0; i < _images.Length; i++)
+        {
+            _context.Device.SetDebugName(_images[i], $"Swapchain image {i}");
+
             _imageViews[i] = _context.Device.CreateImageView(
                 new VkImageViewCreateInfo
                 {
                     Image = _images[i],
                     ViewType = VkImageViewType._2D,
-                    Format = chosen.Format,
+                    Format = Format,
                     SubresourceRange = Barriers.Color,
                 },
                 null
             );
+            _context.Device.SetDebugName(_imageViews[i], $"Swapchain view {i}");
 
-      
-        _renderFinished = _images.Select(_ => _context.Device.CreateSemaphore(new VkSemaphoreCreateInfo(), null)).ToArray();
+            _renderFinished[i] = _context.Device.CreateSemaphore(new VkSemaphoreCreateInfo(), null);
+            _context.Device.SetDebugName(_renderFinished[i], $"Swapchain render finished {i}");
+        }
+
+        CreateDepth(extent);
+    }
+
+    private void CreateDepth(VkExtent2D extent)
+    {
+        var result = _context.Allocator.CreateImage(
+            new VkImageCreateInfo
+            {
+                ImageType = VkImageType._2D,
+                Format = DepthFormat,
+                Extent = new VkExtent3D(extent.Width, extent.Height, 1),
+                MipLevels = 1,
+                ArrayLayers = 1,
+                Samples = VkSampleCountFlags._1Bit,
+                Tiling = VkImageTiling.Optimal,
+                Usage = VkImageUsageFlags.DepthStencilAttachmentBit,
+                SharingMode = VkSharingMode.Exclusive,
+                InitialLayout = VkImageLayout.Undefined,
+            },
+            new VmaAllocationCreateInfo
+            {
+                Usage = VmaMemoryUsage.Auto,
+                // VMA's advice for render targets: their own memory block, since they're big and get recreated.
+                Flags = VmaAllocationCreateFlags.DedicatedMemoryBit,
+            },
+            out _depthImage,
+            out _depthAllocation,
+            out _
+        );
+        if (result != VkResult.Success)
+            throw new InvalidOperationException($"Creating the depth image failed: {result}");
+        _context.Device.SetDebugName(_depthImage, "Depth image");
+
+        _depthView = _context.Device.CreateImageView(
+            new VkImageViewCreateInfo
+            {
+                Image = _depthImage,
+                ViewType = VkImageViewType._2D,
+                Format = DepthFormat,
+                SubresourceRange = Barriers.Depth,
+            },
+            null
+        );
+        _context.Device.SetDebugName(_depthView, "Depth view");
     }
 
     public void Dispose()
     {
-        DestroyResources();
+        if (_disposed)
+            return;
+        _disposed = true;
+
+        DestroySizedResources();
+        _context.Device.DestroySwapchainKHR(Handle, null);
     }
 
-    private void DestroyResources()
+    /// <summary>
+    /// Everything except the swapchain handle itself, which Recreate keeps alive until the new one exists.
+    /// (The swapchain images belong to the swapchain, so they go when it's destroyed.)
+    /// </summary>
+    private void DestroySizedResources()
     {
+        _context.Device.DestroyImageView(_depthView, null);
+        _context.Allocator.DestroyImage(_depthImage, _depthAllocation);
+
         foreach (var semaphore in _renderFinished)
             _context.Device.DestroySemaphore(semaphore, null);
         foreach (var imageView in _imageViews)
             _context.Device.DestroyImageView(imageView, null);
-        _context.Device.DestroySwapchainKHR(Handle, null);
+
+        // Forget the destroyed handles, so if Create then throws, Dispose doesn't destroy them a second time.
+        // (Destroying a null handle is allowed in Vulkan and VMA, so Dispose is safe either way.)
+        _depthView = default;
+        _depthImage = default;
+        _depthAllocation = default;
+        _renderFinished = [];
+        _imageViews = [];
     }
 }

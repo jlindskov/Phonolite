@@ -76,6 +76,12 @@ internal sealed class GlfwWindow : IWindow, IVulkanSurfaceSource
         GlfwApi.PollEvents();
     }
 
+    public void WaitEvents()
+    {
+        // Blocks the thread until something happens (restore, close, input), then runs the handlers.
+        GlfwApi.WaitEvents();
+    }
+
     public void Dispose()
     {
         if (_disposed)
