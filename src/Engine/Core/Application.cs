@@ -56,7 +56,9 @@ public sealed class Application : IDisposable
             Window.PollEvents(); // events → OnEvent → Input, then layers (from inside this call)
             _layerStack.UpdateAll(Time.DeltaTime);
 
-            Thread.Sleep(1); // TODO(Step 6): remove once vsync/present throttles the loop
+            if (Renderer.BeginFrame())
+                Renderer.EndFrame();
+            
         }
     }
 

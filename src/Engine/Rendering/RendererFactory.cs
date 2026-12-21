@@ -12,6 +12,6 @@ public static class RendererFactory
         if (window is not IVulkanSurfaceSource surfaceSource)
             throw new NotSupportedException($"{window.GetType().Name} can't create a Vulkan surface");
 
-        return new VulkanRenderer(surfaceSource);
+        return new VulkanRenderer(window,surfaceSource);
     }
 }

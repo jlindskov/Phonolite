@@ -12,4 +12,7 @@ public interface IRenderer : IDisposable
 
     /// <summary>Blocks until the GPU has finished all submitted work (shutdown, swapchain rebuilds).</summary>
     void WaitIdle();
+    
+    public bool BeginFrame();
+    void EndFrame();
 }
