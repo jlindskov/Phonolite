@@ -17,6 +17,7 @@ public sealed class Application : IDisposable
 
     private readonly ApplicationSpecification _specification;
     private readonly LayerStack _layerStack;
+    private readonly ImGuiSystem _imGui;
     private bool _running = true;
     private bool _disposed;
 
@@ -33,6 +34,17 @@ public sealed class Application : IDisposable
         catch
         {
             // Our Dispose never runs if the constructor throws, so close the window here.
+            Window.Dispose();
+            throw;
+        }
+
+        try
+        {
+            _imGui = new ImGuiSystem(Window, Renderer);
+        }
+        catch
+        {
+            Renderer.Dispose();
             Window.Dispose();
             throw;
         }
@@ -61,7 +73,10 @@ public sealed class Application : IDisposable
             else
                 Window.PollEvents();
 
+            _imGui.BeginFrame();
             _layerStack.UpdateAll(Time.DeltaTime);
+            _layerStack.ImGuiRenderAll();
+            _imGui.EndFrame();   // the UI is built here, and drawn in Renderer.EndFrame
 
             // BeginFrame returns false when there's nothing to draw (minimized, or the swapchain was just rebuilt).
             if (Renderer.BeginFrame() is { } context)
@@ -88,6 +103,8 @@ public sealed class Application : IDisposable
 
         // Reverse order of creation: layers use the renderer, the renderer uses the window's surface.
         _layerStack.DetachAll();
+        Renderer.WaitIdle();     // the GPU may still be drawing the last frame's UI
+        _imGui.Dispose();
         Renderer.Dispose();      // waits for the GPU to go idle first
         Window.EventRaised -= OnEvent;
         Window.Dispose();
@@ -95,7 +112,8 @@ public sealed class Application : IDisposable
 
     private void OnEvent(Event e)
     {
-        // Input state sees every event, before any layer can mark it Handled.
+        // The UI goes first and marks what it uses as Handled. Then Input, before any layer can do the same.
+        _imGui.OnEvent(e);
         Input.OnEvent(e);
 
         // The application reacts first (like Crest's dispatcher in Application::RaiseEvent), without marking
@@ -103,6 +121,7 @@ public sealed class Application : IDisposable
         if (e is WindowClosedEvent)
             Close();
 
-        _layerStack.DispatchEvent(e);
+        if (!e.Handled)
+            _layerStack.DispatchEvent(e);
     }
 }

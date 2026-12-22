@@ -1,5 +1,6 @@
 ﻿using System.Runtime.InteropServices;
 using Brutal.GlfwApi;
+using Brutal.ImGuiApi.Backends;
 using Brutal.Numerics;
 using Phonolite.Core;
 using Phonolite.Events;
@@ -9,7 +10,7 @@ using NativeWindow = Brutal.GlfwApi.GlfwWindow;
 
 namespace Phonolite.Platform.Glfw;
 
-internal sealed class GlfwWindow : IWindow, IVulkanSurfaceSource
+internal sealed class GlfwWindow : IWindow, IVulkanSurfaceSource, IImGuiPlatform
 {
     // Forwarded to BRUTAL's window, which keeps these current through its own GLFW callbacks.
     public int2 Size => NativeWindow.Size;
@@ -38,8 +39,8 @@ internal sealed class GlfwWindow : IWindow, IVulkanSurfaceSource
         }
     }
 
-    // Internal so the ImGui backend (same assembly) can reach it later; Sandbox never sees it.
-    // The Vulkan renderer doesn't need it: it goes through IVulkanSurfaceSource instead.
+    // Internal: Sandbox never sees it. The Vulkan renderer and ImGui don't need it either: they go through
+    // IVulkanSurfaceSource and IImGuiPlatform.
     internal NativeWindow NativeWindow { get; }
 
     public event Action<Event>? EventRaised;
@@ -141,6 +142,11 @@ internal sealed class GlfwWindow : IWindow, IVulkanSurfaceSource
             throw new InvalidOperationException($"Failed to create a Vulkan surface for the window (VkResult {result})");
         return surface;
     }
+
+    // ---- ImGui (IImGuiPlatform) ----
+
+    // Adds its own GLFW callbacks next to ours, so ImGui gets input directly from GLFW.
+    public IPlatformBackend CreateImGuiBackend() => new GlfwBackend(NativeWindow, GlfwBackend.ClientApi.Vulkan);
 
     private void Raise(Event e) => EventRaised?.Invoke(e);
 

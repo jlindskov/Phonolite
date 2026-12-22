@@ -1,3 +1,4 @@
+using Brutal.ImGuiApi;
 using Brutal.Numerics;
 using Phonolite.Core;
 using Phonolite.Events;
@@ -20,10 +21,12 @@ public sealed class SandboxLayer : Layer
     private float _logTimer;
     private MeshHandle _quad;
     private MeshHandle _grid, _cube, _sphere, _cylinder, _plane;
+    private float cubeSpinSpeed = 1f;
     
     // A little above the ground, looking slightly down.
     private readonly Camera _camera = new() { Position = new float3(0f, 1.5f, 5f), Pitch = -0.2f };
     private FlyCameraController _cameraController = null!;   // set in OnAttach
+    private bool _showImGuiDemo;
 
     public override void OnAttach()
     {
@@ -108,9 +111,52 @@ public sealed class SandboxLayer : Layer
         context.DrawMesh(_plane, float4x4.CreateTranslation(4f, 0.01f, -2f));   // lifted so it doesn't flicker against the grid
 
         // One mesh, drawn many times: only the matrix differs. The first one spins (and stops while paused).
-        context.DrawMesh(_cube, float4x4.CreateRotationY((float)Time.TotalTime) * float4x4.CreateTranslation(2f, 0.5f, -2f));
+        context.DrawMesh(_cube, float4x4.CreateRotationY((float)Time.TotalTime * cubeSpinSpeed) * float4x4.CreateTranslation(2f, 0.5f, -2f));
         for (int i = 0; i < 5; i++)
             context.DrawMesh(_cube, float4x4.CreateTranslation(i * 2f - 4f, 0.5f, -5f));
+    }
+
+    // Runs every frame: there are no panel objects to keep, you just describe what the panel looks like right now.
+    // "ref" lets a slider change the variable directly. "..."u8 is text stored as UTF-8, which ImGui reads without converting.
+    public override void OnImGuiRender()
+    {
+        ImGui.SetNextWindowPos(new float2(16f, 16f), ImGuiCond.FirstUseEver);
+        ImGui.SetNextWindowSize(new float2(380f, 0f), ImGuiCond.FirstUseEver);   // 0 = as tall as it needs
+
+        if (ImGui.Begin("Sandbox"u8))
+        {
+            float fps = ImGui.GetIO().Framerate;   // averaged, so it's readable
+            ImGui.Text($"{fps:F0} fps ({1000f / fps:F2} ms)");
+            ImGui.Text($"{App.Renderer.DeviceName}");
+
+            ImGui.SeparatorText("Camera"u8);
+            ImGui.DragFloat3("Position"u8, ref _camera.Position, 0.05f);
+            ImGui.SliderAngle("Yaw"u8, ref _camera.Yaw, -180f, 180f);
+            ImGui.SliderAngle("Pitch"u8, ref _camera.Pitch, -85f, 85f);
+            ImGui.SliderAngle("Field of view"u8, ref _camera.FieldOfView, 20f, 120f);
+
+            ImGui.SeparatorText("Flying (F or right mouse)"u8);
+            ImGui.SliderFloat("Speed"u8, ref _cameraController.Speed, 0.5f, 20f);
+            ImGui.SliderFloat("Shift multiplier"u8, ref _cameraController.FastMultiplier, 1f, 10f);
+            ImGui.SliderFloat("Sensitivity"u8, ref _cameraController.Sensitivity, 0.0005f, 0.01f, "%.4f"u8);
+
+            ImGui.SeparatorText("Time"u8);
+            // TimeScale is a property, and "ref" only works on variables: copy it out and back.
+            float timeScale = Time.TimeScale;
+            if (ImGui.SliderFloat("Time scale"u8, ref timeScale, 0f, 3f))
+                Time.TimeScale = timeScale;
+
+            var spinspeed = cubeSpinSpeed; 
+            ImGui.SeparatorText("Testing"u8);
+            if (ImGui.SliderFloat("Cube Spin"u8, ref spinspeed, 0f, 50f))
+                cubeSpinSpeed = spinspeed;
+
+            ImGui.Checkbox("Show ImGui demo"u8, ref _showImGuiDemo);
+        }
+        ImGui.End();   // always, even when Begin returned false (collapsed)
+
+        if (_showImGuiDemo)
+            ImGui.ShowDemoWindow(ref _showImGuiDemo);
     }
 
     public override void OnEvent(Event e)

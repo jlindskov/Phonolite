@@ -27,7 +27,7 @@ internal sealed unsafe class VulkanContext : IDisposable
     public VkSurfaceKHR Surface { get; }
     public PhysicalDevice PhysicalDevice { get; }
     public string DeviceName { get; }
-    public Device Device { get; }
+    public DeviceEx Device { get; }   // BRUTAL's Device plus helpers; its ImGui backend needs this type
     public Queue GraphicsQueue { get; }
     public int GraphicsQueueFamily { get; }
     public VmaAllocator Allocator { get; }
@@ -124,7 +124,7 @@ internal sealed unsafe class VulkanContext : IDisposable
 
         float priority = 1.0f;
         Device = PhysicalDevice.CreateDevice(
-            new Device.CreateInfo
+            new DeviceEx.CreateInfo
             {
                 Extensions = deviceExtensions,
                 QueueCreateInfos =

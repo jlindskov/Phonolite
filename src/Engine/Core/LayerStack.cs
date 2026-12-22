@@ -45,6 +45,12 @@ internal sealed class LayerStack(Application app)
             layer.OnRender(ctx);
     }
 
+    public void ImGuiRenderAll()
+    {
+        foreach (var layer in _layers)
+            layer.OnImGuiRender();
+    }
+
     /// <summary>On shutdown: detach top-down, the reverse of how they were added.</summary>
     public void DetachAll()
     {

@@ -22,5 +22,8 @@ public abstract class Layer
     
     public virtual void OnRender(IRenderContext context) { }
 
+    /// <summary>Build debug panels here with ImGui. Called every frame, after OnUpdate.</summary>
+    public virtual void OnImGuiRender() { }
+
     public override string ToString() => Name;
 }

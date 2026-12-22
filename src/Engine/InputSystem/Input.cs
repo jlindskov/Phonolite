@@ -74,9 +74,15 @@ public static class Input
         ScrollDelta = float2.Zero;
     }
 
-    /// <summary>Called by Application for every event, before the layers see it (so Handled doesn't hide input).</summary>
+    /// <summary>
+    /// Called by Application for every event, before the layers see it (so a layer's Handled doesn't hide input).
+    /// Only the UI comes earlier: what it marked as Handled was meant for a panel or text field, not the game.
+    /// </summary>
     internal static void OnEvent(Event e)
     {
+        if (e.Handled)
+            return;
+
         switch (e)
         {
             case KeyPressedEvent { IsRepeat: false } pressed when IsValid(pressed.Key):

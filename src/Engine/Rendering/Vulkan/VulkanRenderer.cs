@@ -12,7 +12,7 @@ namespace Phonolite.Rendering.Vulkan;
 /// frames in flight, the pipeline, the uploader and every mesh; records and presents one frame per
 /// BeginFrame/EndFrame pair, and rebuilds the swapchain itself when the window's framebuffer changes size.
 /// </summary>
-internal sealed class VulkanRenderer : IRenderer
+internal sealed class VulkanRenderer : IRenderer, IImGuiRenderer
 {
     private const int FramesInFlight = 2;
 
@@ -24,6 +24,8 @@ internal sealed class VulkanRenderer : IRenderer
     private readonly VulkanRenderContext _renderContext;
     private readonly VulkanUploader _uploader;
     private readonly List<VulkanMesh> _meshes = [];   // index = MeshHandle.Id - 1; the render context reads the same list
+
+    private VulkanImGui? _imGui;   // null until ImGuiSystem asks for it
 
     private int _frameIndex;   // which FrameData (0..FramesInFlight-1)
     private int _imageIndex;   // which swapchain image AcquireNextImageKHR gave us this frame
@@ -76,6 +78,7 @@ internal sealed class VulkanRenderer : IRenderer
                 return null;   // the surface is 0x0 right now (minimizing); try again next frame
             _swapchainSize = size;
             _swapchainOutOfDate = false;
+            _imGui?.OnSwapchainRecreated();
         }
 
         var frame = CurrentFrame;
@@ -161,6 +164,8 @@ internal sealed class VulkanRenderer : IRenderer
         _renderContext.End();
         frame.CommandBuffer.EndRendering();
 
+        _imGui?.Draw(frame.CommandBuffer, _imageIndex);   // on top of everything
+
         TransitionImage(frame.CommandBuffer, _swapchain.GetImage(_imageIndex), Barriers.Color,
             VkImageLayout.ColorAttachmentOptimal, VkImageLayout.PresentSrcKHR);
 
@@ -221,6 +226,8 @@ internal sealed class VulkanRenderer : IRenderer
 
         _frameIndex = (_frameIndex + 1) % FramesInFlight;
     }
+
+    public IDisposable CreateImGuiBackend() => _imGui = new VulkanImGui(_context, _swapchain, FramesInFlight);
 
     public MeshHandle CreateMesh(ReadOnlySpan<Vertex> vertices, ReadOnlySpan<uint> indices)
     {
