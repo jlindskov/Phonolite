@@ -21,9 +21,12 @@ public sealed class SandboxLayer : Layer
     private MeshHandle _quad;
     
     private readonly Camera _camera = new() { Position = new float3(0f, 0f, 3f) };
+    private FlyCameraController _cameraController = null!;   // set in OnAttach
 
     public override void OnAttach()
     {
+        _cameraController = new FlyCameraController(_camera);
+
         // A quad, 0.5 wide, centred on the origin, a different colour in each corner. Positions are in the mesh's
         // own space, where Y points up, so vertex 0 is the bottom-left.
         ReadOnlySpan<Vertex> vertices =
@@ -36,19 +39,31 @@ public sealed class SandboxLayer : Layer
         ReadOnlySpan<uint> indices = [0, 1, 2, 2, 3, 0];   // two triangles sharing the 0-2 diagonal
         _quad = App.Renderer.CreateMesh(vertices, indices);
 
-        Log.App.Info($"{Name} attached. WASD move, Space jump, P pause, Esc quit");
+        Log.App.Info($"{Name} attached. WASD move, F or hold right mouse to fly the camera (WASD, E/Q, Shift), Space jump, P pause, Esc quit");
     }
     public override void OnDetach() => Log.App.Info($"{Name} detached");
 
     public override void OnUpdate(float deltaTime)
     {
+        // Unscaled, so you can still fly around while paused.
+        _cameraController.Update(Time.UnscaledDeltaTime);
+        if (App.Window.CursorLocked != _cameraController.IsActive)
+        {
+            App.Window.CursorLocked = _cameraController.IsActive;
+            Log.App.Info(_cameraController.IsActive ? "Flying" : "Stopped flying");
+        }
+
         // Held keys: movement. deltaTime is scaled, so this stops while paused.
-        var move = float2.Zero;
-        if (Input.IsKeyDown(Key.W)) move.Y += 1;
-        if (Input.IsKeyDown(Key.S)) move.Y -= 1;
-        if (Input.IsKeyDown(Key.D)) move.X += 1;
-        if (Input.IsKeyDown(Key.A)) move.X -= 1;
-        _position += move * Speed * deltaTime;
+        // While flying, WASD belongs to the camera.
+        if (!_cameraController.IsActive)
+        {
+            var move = float2.Zero;
+            if (Input.IsKeyDown(Key.W)) move.Y += 1;
+            if (Input.IsKeyDown(Key.S)) move.Y -= 1;
+            if (Input.IsKeyDown(Key.D)) move.X += 1;
+            if (Input.IsKeyDown(Key.A)) move.X -= 1;
+            _position += move * Speed * deltaTime;
+        }
 
         // Pressed this frame: fires once per press, however long the key is held.
         if (Input.WasKeyPressed(Key.Space))

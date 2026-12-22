@@ -17,12 +17,34 @@ internal sealed class GlfwWindow : IWindow, IVulkanSurfaceSource
     public bool IsMinimized => NativeWindow.IsIconified;
     public bool CloseRequested => NativeWindow.ShouldClose;
 
+    public bool CursorLocked
+    {
+        get => _cursorLocked;
+        set
+        {
+            if (_cursorLocked == value)
+                return;   // callers may set this every frame
+            _cursorLocked = value;
+
+            // GLFW's "disabled" mode: hidden, held in place, and reporting endless virtual movement.
+            NativeWindow.SetInputMode(GlfwInputMode.Cursor,
+                (int)(value ? GlfwCursorMode.Disabled : GlfwCursorMode.Normal));
+
+            // Unlocking moves the cursor back without a callback. Report where it is now, or the next real
+            // movement would be measured from the old virtual position and make the camera jump.
+            // Asks GLFW directly: NativeWindow.CursorPos is cached from the last callback, so it's out of date here.
+            GlfwApi.PInvoke.GetCursorPos(NativeWindow, out double x, out double y);
+            OnCursorPos(NativeWindow, new double2(x, y));
+        }
+    }
+
     // Internal so the ImGui backend (same assembly) can reach it later; Sandbox never sees it.
     // The Vulkan renderer doesn't need it: it goes through IVulkanSurfaceSource instead.
     internal NativeWindow NativeWindow { get; }
 
     public event Action<Event>? EventRaised;
 
+    private bool _cursorLocked;
     private bool _disposed;
 
     public GlfwWindow(WindowSpecification specification)

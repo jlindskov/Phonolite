@@ -22,6 +22,12 @@ public sealed class Camera
     private float4x4 GetRotation() =>
         float4x4.CreateRotationX(Pitch) * float4x4.CreateRotationY(Yaw);
     
+    /// <summary>The way the camera looks, in world space. Unrotated, that's -Z.</summary>
+    public float3 Forward => float3.Transform(new float3(0f, 0f, -1f), GetRotation());
+
+    /// <summary>The camera's right, in world space. Unrotated, that's +X.</summary>
+    public float3 Right => float3.Transform(new float3(1f, 0f, 0f), GetRotation());
+
     public float4x4 GetView()
     {
         var world = GetRotation() * float4x4.CreateTranslation(Position);
