@@ -8,6 +8,9 @@ namespace Phonolite.Rendering;
 /// </summary>
 public interface IRenderContext
 {
-    /// <summary>Draws a mesh made with IRenderer.CreateMesh, moved by <paramref name="offset"/> (clip space for now).</summary>
-    void DrawMesh(MeshHandle mesh, float2 offset);
+    /// <summary>Sets the camera for the draws that follow. Call it before DrawMesh.</summary>
+    void SetCamera(Camera camera);
+
+    /// <summary>Draws a mesh made with IRenderer.CreateMesh, placed in the world by <paramref name="model"/>.</summary>
+    void DrawMesh(MeshHandle mesh, float4x4 model);
 }

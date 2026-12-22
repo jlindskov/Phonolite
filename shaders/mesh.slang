@@ -10,11 +10,11 @@ struct Vertex
     float3 color;
 };
 
-// Must match MeshPushConstants in C#: a GPU pointer is a ulong (VkDeviceAddress) there. 16 bytes.
+// Must match MeshPushConstants in C#: a GPU pointer is a ulong (VkDeviceAddress) there. 72 bytes.
 struct PushConstants
 {
-    Vertex* vertices;   // offset 0
-    float2  offset;     // offset 8: added to the position, in clip space for now (a camera comes in 2.3)
+    Vertex*  vertices;   // offset 0
+    float4x4 mvp;        // offset 8: model * view * projection
 };
 
 [[vk::push_constant]] PushConstants pc;
@@ -31,7 +31,7 @@ VSOutput vertexMain(uint vertexIndex : SV_VertexID)
     Vertex v = pc.vertices[vertexIndex];
 
     VSOutput output;
-    output.position = float4(v.position.xy + pc.offset, v.position.z, 1.0);
+    output.position = mul(pc.mvp, float4(v.position, 1.0));
     output.color    = v.color;
     return output;
 }

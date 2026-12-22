@@ -139,12 +139,17 @@ internal sealed class VulkanRenderer : IRenderer
                 DepthAttachment = &depthAttachment,
             }
         );
+        
 
         var extent = _swapchain.Extent;
-        frame.CommandBuffer.SetViewport(0, [new VkViewport { Width = extent.Width, Height = extent.Height, MaxDepth = 1 }]);
+        var viewport = new VkViewport
+            { Y = extent.Height, Width = extent.Width, Height = -(float)extent.Height, MaxDepth = 1 };
+
+        frame.CommandBuffer.SetViewport(0, [viewport]);
         frame.CommandBuffer.SetScissor(0, [new VkRect2D(extent)]);
 
-        _renderContext.Begin(frame.CommandBuffer);
+        float aspect = (float)extent.Width / extent.Height;
+        _renderContext.Begin(frame.CommandBuffer, aspect);
         return _renderContext;
 
     }
