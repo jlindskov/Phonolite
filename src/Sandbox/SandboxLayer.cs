@@ -16,11 +16,13 @@ public sealed class SandboxLayer : Layer
     // World units per second.
     private const float Speed = 1f;
 
-    private float2 _position;
+    private float2 _position = new(0f, 0.5f);   // just above the ground
     private float _logTimer;
     private MeshHandle _quad;
+    private MeshHandle _grid, _cube, _sphere, _cylinder, _plane;
     
-    private readonly Camera _camera = new() { Position = new float3(0f, 0f, 3f) };
+    // A little above the ground, looking slightly down.
+    private readonly Camera _camera = new() { Position = new float3(0f, 1.5f, 5f), Pitch = -0.2f };
     private FlyCameraController _cameraController = null!;   // set in OnAttach
 
     public override void OnAttach()
@@ -38,6 +40,12 @@ public sealed class SandboxLayer : Layer
         ];
         ReadOnlySpan<uint> indices = [0, 1, 2, 2, 3, 0];   // two triangles sharing the 0-2 diagonal
         _quad = App.Renderer.CreateMesh(vertices, indices);
+
+        _grid = Primitives.CreateGrid(App.Renderer);
+        _cube = Primitives.CreateCube(App.Renderer);
+        _sphere = Primitives.CreateSphere(App.Renderer);
+        _cylinder = Primitives.CreateCylinder(App.Renderer);
+        _plane = Primitives.CreatePlane(App.Renderer);
 
         Log.App.Info($"{Name} attached. WASD move, F or hold right mouse to fly the camera (WASD, E/Q, Shift), Space jump, P pause, Esc quit");
     }
@@ -92,8 +100,17 @@ public sealed class SandboxLayer : Layer
     public override void OnRender(IRenderContext context)
     {
         context.SetCamera(_camera);
-        context.DrawMesh(_quad, float4x4.CreateTranslation(_position.X, _position.Y, 0f));
 
+        // The ground is Y = 0 and the shapes are 1 unit tall, so 0.5 stands them on it.
+        context.DrawMesh(_grid, float4x4.Identity);
+        context.DrawMesh(_sphere, float4x4.CreateTranslation(-2f, 0.5f, -2f));
+        context.DrawMesh(_cylinder, float4x4.CreateTranslation(0f, 0.5f, -2f));
+        context.DrawMesh(_plane, float4x4.CreateTranslation(4f, 0.01f, -2f));   // lifted so it doesn't flicker against the grid
+
+        // One mesh, drawn many times: only the matrix differs. The first one spins (and stops while paused).
+        context.DrawMesh(_cube, float4x4.CreateRotationY((float)Time.TotalTime) * float4x4.CreateTranslation(2f, 0.5f, -2f));
+        for (int i = 0; i < 5; i++)
+            context.DrawMesh(_cube, float4x4.CreateTranslation(i * 2f - 4f, 0.5f, -5f));
     }
 
     public override void OnEvent(Event e)
