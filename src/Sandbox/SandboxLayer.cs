@@ -19,7 +19,6 @@ public sealed class SandboxLayer : Layer
 
     private float2 _position = new(0f, 0.5f);   // just above the ground
     private float _logTimer;
-    private MeshHandle _quad;
     private MeshHandle _grid, _cube, _sphere, _cylinder, _plane;
     private float cubeSpinSpeed = 1f;
     
@@ -31,19 +30,7 @@ public sealed class SandboxLayer : Layer
     public override void OnAttach()
     {
         _cameraController = new FlyCameraController(_camera);
-
-        // A quad, 0.5 wide, centred on the origin, a different colour in each corner. Positions are in the mesh's
-        // own space, where Y points up, so vertex 0 is the bottom-left.
-        ReadOnlySpan<Vertex> vertices =
-        [
-            new(new float3(-0.25f, -0.25f, 0f), new float3(1f, 0f, 0f)),   // bottom-left: red
-            new(new float3(0.25f, -0.25f, 0f), new float3(0f, 1f, 0f)),    // bottom-right: green
-            new(new float3(0.25f, 0.25f, 0f), new float3(0f, 0f, 1f)),     // top-right: blue
-            new(new float3(-0.25f, 0.25f, 0f), new float3(1f, 1f, 0f)),    // top-left: yellow
-        ];
-        ReadOnlySpan<uint> indices = [0, 1, 2, 2, 3, 0];   // two triangles sharing the 0-2 diagonal
-        _quad = App.Renderer.CreateMesh(vertices, indices);
-
+        
         _grid = Primitives.CreateGrid(App.Renderer);
         _cube = Primitives.CreateCube(App.Renderer);
         _sphere = Primitives.CreateSphere(App.Renderer);

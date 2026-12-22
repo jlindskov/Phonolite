@@ -52,12 +52,15 @@ public static class Primitives
         {
             (float ringRadius, float height) = MathF.SinCos(MathF.PI * ring / rings);   // 0 = top pole, PI = bottom
 
-            // <= : the last column repeats the first, because texture coordinates will need a seam there.
+            // <= : the last column repeats the first, so U can end at 1 there instead of jumping back to 0.
             for (int segment = 0; segment <= segments; segment++)
             {
                 var around = Around(segment, segments);
                 var normal = new float3(around.X * ringRadius, height, around.Z * ringRadius);
-                mesh.AddVertex(normal * radius, normal);
+
+                // U runs around the sphere, V from the top pole down. The casts matter: int / int rounds down.
+                var uv = new float2((float)segment / segments, (float)ring / rings);
+                mesh.AddVertex(normal * radius, normal, uv);
             }
         }
 
@@ -91,8 +94,9 @@ public static class Primitives
         for (int segment = 0; segment <= segments; segment++)
         {
             var normal = Around(segment, segments);
-            mesh.AddVertex(normal * radius + up, normal);
-            mesh.AddVertex(normal * radius - up, normal);
+            float u = (float)segment / segments;
+            mesh.AddVertex(normal * radius + up, normal, new float2(u, 0f));
+            mesh.AddVertex(normal * radius - up, normal, new float2(u, 1f));
         }
         for (uint segment = 0; segment < segments; segment++)
         {
@@ -110,9 +114,18 @@ public static class Primitives
         // A local function: it can use mesh, radius and segments from the method around it.
         void AddCap(float3 centre, float3 normal, bool facesUp)
         {
-            uint middle = mesh.AddVertex(centre, normal);
+            // The cap is a circle cut out of the texture: its middle is (0.5, 0.5) and the edge is 0.5 away.
+            // V flips on the bottom cap, or the texture would be mirrored when seen from below.
+            var uvCentre = new float2(0.5f, 0.5f);
+            float vDirection = facesUp ? 1f : -1f;
+
+            uint middle = mesh.AddVertex(centre, normal, uvCentre);
             for (int segment = 0; segment <= segments; segment++)
-                mesh.AddVertex(centre + Around(segment, segments) * radius, normal);
+            {
+                var around = Around(segment, segments);
+                var uv = uvCentre + new float2(around.X, around.Z * vDirection) * 0.5f;
+                mesh.AddVertex(centre + around * radius, normal, uv);
+            }
 
             for (uint segment = 0; segment < segments; segment++)
             {
@@ -169,8 +182,8 @@ public static class Primitives
         private readonly List<uint> _indices = [];
 
         /// <summary>Adds a vertex coloured by its normal, and returns its index.</summary>
-        public uint AddVertex(float3 position, float3 normal) =>
-            AddColoredVertex(position, NormalToColor(normal));
+        public uint AddVertex(float3 position, float3 normal, float2 uv) =>
+            AddColoredVertex(position, NormalToColor(normal), uv);
 
         public void AddTriangle(uint a, uint b, uint c)
         {
@@ -187,10 +200,10 @@ public static class Primitives
         {
             var c = color ?? NormalToColor(float3.Normalize(float3.Cross(right, up)));
 
-            uint first = AddColoredVertex(centre - right - up, c);
-            AddColoredVertex(centre + right - up, c);
-            AddColoredVertex(centre + right + up, c);
-            AddColoredVertex(centre - right + up, c);
+            uint first = AddColoredVertex(centre - right - up, c, new float2(0,1f));
+            AddColoredVertex(centre + right - up, c, new float2(1,1f));
+            AddColoredVertex(centre + right + up, c, new float2(1, 0));
+            AddColoredVertex(centre - right + up, c, new float2(0,0f));
 
             AddTriangle(first, first + 1, first + 2);
             AddTriangle(first + 2, first + 3, first);
@@ -198,9 +211,9 @@ public static class Primitives
 
         public MeshHandle Upload(IRenderer renderer) => renderer.CreateMesh(_vertices.ToArray(), _indices.ToArray());
 
-        private uint AddColoredVertex(float3 position, float3 color)
+        private uint AddColoredVertex(float3 position, float3 color, float2 uv)
         {
-            _vertices.Add(new Vertex(position, color));
+            _vertices.Add(new Vertex(position, color, uv));
             return (uint)_vertices.Count - 1;
         }
 

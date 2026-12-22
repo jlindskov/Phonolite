@@ -10,8 +10,9 @@ namespace Phonolite.Rendering;
 /// Change a field here and change it in the shader too, or the mesh turns into garbage with no error.
 /// </summary>
 [StructLayout(LayoutKind.Sequential)]
-public struct Vertex(float3 position, float3 color)
+public struct Vertex(float3 position, float3 color, float2 uv)
 {
     public float3 Position = position;   // offset 0
     public float3 Color = color;         // offset 12
+    public float2 UV = uv; 
 }

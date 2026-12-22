@@ -8,6 +8,7 @@ struct Vertex
 {
     float3 position;
     float3 color;
+    float2 uv; 
 };
 
 // Must match MeshPushConstants in C#: a GPU pointer is a ulong (VkDeviceAddress) there. 72 bytes.
@@ -23,6 +24,7 @@ struct VSOutput
 {
     float4 position : SV_Position;
     float3 color    : COLOR;
+    float2 uv       : UV;
 };
 
 [shader("vertex")]
@@ -33,11 +35,16 @@ VSOutput vertexMain(uint vertexIndex : SV_VertexID)
     VSOutput output;
     output.position = mul(pc.mvp, float4(v.position, 1.0));
     output.color    = v.color;
+    output.uv       = v.uv; 
+    
     return output;
 }
 
 [shader("fragment")]
 float4 fragmentMain(VSOutput input) : SV_Target
 {
-    return float4(input.color, 1.0);
+    // sample uv
+    
+    return float4(input.uv, 0.0, 1.0);
+    //return float4(input.color, 1.0);
 }
