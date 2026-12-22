@@ -16,6 +16,11 @@
     <ShaderSourceDir>$(MSBuildThisFileDirectory)../../shaders/</ShaderSourceDir>
     <!-- BaseIntermediateOutputPath (obj\), not IntermediateOutputPath: the SDK sets the latter only after this file is read. -->
     <ShaderOutputDir>$(BaseIntermediateOutputPath)shaders/</ShaderOutputDir>
+    <!--
+      Apps started from the Dock (Rider) don't see variables set in shell files. On macOS the SDK installer also
+      puts its tools in /usr/local, so use that when VULKAN_SDK isn't set. A VULKAN_SDK you set yourself wins.
+    -->
+    <VULKAN_SDK Condition="'$(VULKAN_SDK)' == '' And $([MSBuild]::IsOSPlatform('OSX')) And Exists('/usr/local/bin/slangc')">/usr/local</VULKAN_SDK>
     <!-- The compiler's folder and file name differ between Windows and macOS/Linux. -->
     <SlangCompiler Condition="$([MSBuild]::IsOSPlatform('Windows'))">$(VULKAN_SDK)/Bin/slangc.exe</SlangCompiler>
     <SlangCompiler Condition="!$([MSBuild]::IsOSPlatform('Windows'))">$(VULKAN_SDK)/bin/slangc</SlangCompiler>
