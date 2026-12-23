@@ -50,6 +50,9 @@ internal sealed class VulkanPipeline : IDisposable
             DepthCompareOp = VkCompareOp.GreaterOrEqual,
         };
 
+        // Has to match the images it draws into.
+        var multisample = new VkPipelineMultisampleStateCreateInfo { RasterizationSamples = VulkanSwapchain.SampleCount };
+
         var vertexInput = new VkPipelineVertexInputStateCreateInfo();
         // One push-constant range, visible to both stages, starting at offset 0. The draw's PushConstants call
         // must use the same stage flags.
@@ -76,7 +79,7 @@ internal sealed class VulkanPipeline : IDisposable
                 ViewportState =  &viewportState,
                 DynamicState =  &dynamicState,
                 RasterizationState = Presets.Rasterization.Fill.CullNone,
-                MultisampleState = Presets.Multisample.None,
+                MultisampleState = &multisample,
                 ColorBlendState = Presets.BlendState.BlendNone,
                 DepthStencilState = &depthStencil,
                 Layout = Layout,

@@ -124,16 +124,22 @@ internal sealed class VulkanRenderer : IRenderer, IImGuiRenderer
 
         Barriers.TransitionImage(frame.CommandBuffer, _swapchain.GetImage(_imageIndex), Barriers.Color,
             VkImageLayout.Undefined, VkImageLayout.ColorAttachmentOptimal);
-        // Undefined each frame: last frame's depth values are thrown away, and the clear below rewrites them.
+        // Undefined each frame: last frame's colours and depth are thrown away, and the clears below rewrite them.
+        Barriers.TransitionImage(frame.CommandBuffer, _swapchain.ColorImage, Barriers.Color,
+            VkImageLayout.Undefined, VkImageLayout.ColorAttachmentOptimal);
         Barriers.TransitionImage(frame.CommandBuffer, _swapchain.DepthImage, Barriers.Depth,
             VkImageLayout.Undefined, VkImageLayout.DepthAttachmentOptimal);
 
+        // Draw into the MSAA image. EndRendering then averages the samples of each pixel into the swapchain image.
         var colorAttachment = new VkRenderingAttachmentInfo
         {
-            ImageView = _swapchain.GetImageView(_imageIndex),
+            ImageView = _swapchain.ColorView,
             ImageLayout = VkImageLayout.ColorAttachmentOptimal,
+            ResolveMode = VkResolveModeFlags.AverageBit,
+            ResolveImageView = _swapchain.GetImageView(_imageIndex),
+            ResolveImageLayout = VkImageLayout.ColorAttachmentOptimal,
             LoadOp = VkAttachmentLoadOp.Clear,
-            StoreOp = VkAttachmentStoreOp.Store,
+            StoreOp = VkAttachmentStoreOp.DontCare,   // only the averaged result is kept, and that's always stored
             ClearValue = new VkClearColorValue { Float32 = new float4(0.1f, 0.1f, 0.1f, 1.0f) },
         };
         var depthAttachment = new VkRenderingAttachmentInfo
