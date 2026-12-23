@@ -1,5 +1,6 @@
 using Brutal.ImGuiApi;
 using Brutal.Numerics;
+using Phonolite.Audio;
 using Phonolite.Core;
 using Phonolite.Events;
 using Phonolite.InputSystem;
@@ -27,6 +28,7 @@ public sealed class SandboxLayer : Layer
     private readonly Camera _camera = new() { Position = new float3(0f, 1.5f, 5f), Pitch = -0.2f };
     private FlyCameraController _cameraController = null!;   // set in OnAttach
     private bool _showImGuiDemo;
+    private SoundHandle sound; 
 
     public override void OnAttach()
     {
@@ -37,10 +39,11 @@ public sealed class SandboxLayer : Layer
         _sphere = Primitives.CreateSphere(App.Renderer);
         _cylinder = Primitives.CreateCylinder(App.Renderer);
         _plane = Primitives.CreatePlane(App.Renderer);
-        
+
+        sound = SoundLoader.Load(App.AudioDevice, "voice.wav");
         _cubeTexture = TextureLoader.Load(App.Renderer, "crate.png");
         _pixelTexture = TextureLoader.Load(App.Renderer, "crate.png", new TextureSpecification { Filter = TextureFilter.Nearest });
-        Log.App.Info($"{Name} attached. WASD move, F or hold right mouse to fly the camera (WASD, E/Q, Shift), Space jump, P pause, Esc quit");
+        Log.App.Info($"{Name} attached. WASD move, F or hold right mouse to fly the camera (WASD, E/Q, Shift), Space play sound, P pause, Esc quit");
     }
     public override void OnDetach() => Log.App.Info($"{Name} detached");
 
@@ -68,7 +71,11 @@ public sealed class SandboxLayer : Layer
 
         // Pressed this frame: fires once per press, however long the key is held.
         if (Input.WasKeyPressed(Key.Space))
-            Log.App.Info("Jump!");
+        {
+            Log.App.Info($"Play sound");
+            App.AudioDevice.Play(sound); 
+        }
+           
 
         if (Input.WasKeyPressed(Key.P))
         {

@@ -1,4 +1,5 @@
-﻿using Phonolite.Events;
+﻿using Phonolite.Audio;
+using Phonolite.Events;
 using Phonolite.InputSystem;
 using Phonolite.Platform;
 using Phonolite.Rendering;
@@ -14,6 +15,8 @@ public sealed class Application : IDisposable
 {
     public IWindow Window { get; }
     public IRenderer Renderer { get; }
+    
+    public IAudioDevice AudioDevice { get; }
 
     private readonly ApplicationSpecification _specification;
     private readonly LayerStack _layerStack;
@@ -44,6 +47,18 @@ public sealed class Application : IDisposable
         }
         catch
         {
+            Renderer.Dispose();
+            Window.Dispose();
+            throw;
+        }
+
+        try
+        {
+            AudioDevice = AudioFactory.Create();
+        }
+        catch
+        {
+            _imGui.Dispose();
             Renderer.Dispose();
             Window.Dispose();
             throw;
@@ -103,6 +118,7 @@ public sealed class Application : IDisposable
 
         // Reverse order of creation: layers use the renderer, the renderer uses the window's surface.
         _layerStack.DetachAll();
+        AudioDevice.Dispose();
         Renderer.WaitIdle();     // the GPU may still be drawing the last frame's UI
         _imGui.Dispose();
         Renderer.Dispose();      // waits for the GPU to go idle first

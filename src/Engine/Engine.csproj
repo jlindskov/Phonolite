@@ -10,6 +10,7 @@
     <PackageReference Include="Ahwoo.BRUTAL.ImGui" Version="2026.10.3" />
     <PackageReference Include="Ahwoo.BRUTAL.ImGui.Backends" Version="2026.10.3" />
     <PackageReference Include="Ahwoo.BRUTAL.Logging" Version="2026.10.3" />
+    <PackageReference Include="Ahwoo.BRUTAL.OpenAl" Version="2026.10.3" />
     <PackageReference Include="Ahwoo.BRUTAL.RenderDoc" Version="2026.10.3" />
     <PackageReference Include="Ahwoo.BRUTAL.Stb" Version="2026.10.3" />
     <PackageReference Include="Ahwoo.BRUTAL.Vulkan" Version="2026.10.3" />
