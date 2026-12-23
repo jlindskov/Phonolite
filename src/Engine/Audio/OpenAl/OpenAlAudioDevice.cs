@@ -39,9 +39,26 @@ internal sealed class OpenAlAudioDevice : IAudioDevice
     
     private readonly Voice[] _voices;
 
-    public OpenAlAudioDevice()
+    /// <summary>Null if there is no audio device to open. Any other problem is a bug, and still throws.</summary>
+    public static OpenAlAudioDevice? TryCreate()
     {
-        _device = Alc.OpenDevice();
+        Device device;
+        try
+        {
+            device = Alc.OpenDevice();
+        }
+        catch (AlcException e)
+        {
+            Log.Core.Warning($"No audio device could be opened ({e.Message}). Running without sound.");
+            return null;
+        }
+
+        return new OpenAlAudioDevice(device);
+    }
+
+    private OpenAlAudioDevice(Device device)
+    {
+        _device = device;
 
         try
         {
