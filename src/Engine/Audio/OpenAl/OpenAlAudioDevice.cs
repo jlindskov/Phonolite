@@ -8,12 +8,22 @@ using Brutal.OpenAlApi;
 
 internal sealed class OpenAlAudioDevice : IAudioDevice
 {
+    public struct Voice()
+    {
+        public AlSource Source = Al.GenSource();
+        public ulong PlayingId = 0; 
+    }
+    
     public string DeviceName { get; }
 
     private readonly Device _device;
     private readonly Context _context;
     private readonly AlSource _source;   // the one voice, for now
     private readonly List<AlBuffer> _buffers = new List<AlBuffer>();
+
+    private ulong playingId = 0;
+    
+    private readonly Voice[] _voices;
 
     public OpenAlAudioDevice()
     {
@@ -24,6 +34,11 @@ internal sealed class OpenAlAudioDevice : IAudioDevice
             _context = _device.CreateContext();
             _context.MakeCurrent();
             DeviceName = _device.AllDevicesSpecifier ?? "UnknownDevice";
+            _voices = new Voice[32];
+            
+            for (int i = 0; i < _voices.Length; i++)
+                _voices[i] = new Voice();
+            
             _source = Al.GenSource();
             Al.ThrowIfError();
         }
@@ -59,17 +74,25 @@ internal sealed class OpenAlAudioDevice : IAudioDevice
     public void Play(SoundHandle sound)
     {
         if (!sound.IsValid) return;
+
+        var index = FindFreeVoice(); 
+        ref var voice = ref _voices[index];
+        
+        voice.Source.Stop();
+        voice.Source.Buffer = _buffers[sound.Id - 1];
+        voice.Source.Play();
+        voice.PlayingId = ++playingId;
        
-        _source.Stop();
-        _source.Buffer = _buffers[sound.Id - 1];
-        _source.Play();
         Al.ThrowIfError();
     }
     
     public void Dispose()
     {
-        _source.Stop();
-        _source.Delete();
+        foreach (var voice in _voices)
+        {
+            voice.Source.Stop();
+            voice.Source.Delete();
+        }
 
         foreach (var buffer in _buffers)
         {
@@ -79,6 +102,28 @@ internal sealed class OpenAlAudioDevice : IAudioDevice
         Context.MakeCurrent(null);
         _context.Dispose();
         _device.Dispose();
+    }
+
+    private int FindFreeVoice()
+    {
+        ulong oldestVoice = ulong.MaxValue; 
+        int oldestIndex = 0;
+        for (int i = 0; i < _voices.Length; i++)
+        {
+            ref var voice = ref _voices[i];
+            
+            if (voice.Source.State is not (AlSourceState.Playing or AlSourceState.Paused))            {
+                return i;
+            }
+            
+            if (voice.PlayingId < oldestVoice)
+            {
+                oldestVoice = voice.PlayingId; 
+                oldestIndex = i;
+            }
+        }
+
+        return oldestIndex; 
     }
 
 }
