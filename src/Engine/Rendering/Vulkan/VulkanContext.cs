@@ -32,6 +32,9 @@ internal sealed unsafe class VulkanContext : IDisposable
     public int GraphicsQueueFamily { get; }
     public VmaAllocator Allocator { get; }
 
+    /// <summary>The most samples anisotropic filtering may take (usually 16), or 1 if the GPU can't do it.</summary>
+    public float MaxAnisotropy { get; }
+
     private readonly bool _validationEnabled;
     private readonly VkDebugUtilsMessengerEXT _debugMessenger;
     private bool _disposed;
@@ -126,6 +129,13 @@ internal sealed unsafe class VulkanContext : IDisposable
             Synchronization2 = true,
         };
 
+        // Anisotropic filtering is optional in Vulkan, so only switch it on if the GPU has it.
+        var features10 = new VkPhysicalDeviceFeatures
+        {
+            SamplerAnisotropy = PhysicalDevice.GetFeatures().SamplerAnisotropy,
+        };
+        MaxAnisotropy = features10.SamplerAnisotropy ? PhysicalDevice.GetProperties().Limits.MaxSamplerAnisotropy : 1f;
+
         float priority = 1.0f;
         Device = PhysicalDevice.CreateDevice(
             new DeviceEx.CreateInfo
@@ -140,6 +150,7 @@ internal sealed unsafe class VulkanContext : IDisposable
                         QueuePriorities = &priority,
                     },
                 ],
+                Features = &features10,   // the original 1.0 features have their own field, outside the chain
                 Next = &features13,
             }
         );

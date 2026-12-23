@@ -4,7 +4,7 @@ namespace Phonolite.Rendering;
 
 public static class TextureLoader
 {
-    public static TextureHandle Load(IRenderer renderer, string path)
+    public static TextureHandle Load(IRenderer renderer, string path, TextureSpecification spec = default)
     {
         
         var fullPath = Path.Combine(AppContext.BaseDirectory, "assets", path);
@@ -21,7 +21,7 @@ public static class TextureLoader
             throw new InvalidOperationException($"Failed image load. Failure Unknown. Path: {fullPath}");
         }
         
-        var texture = renderer.CreateTexture(img.AsSpan(), img.Width, img.Height, path);
+        var texture = renderer.CreateTexture(img.AsSpan(), img.Width, img.Height, path, spec);
 
         return texture; 
     }

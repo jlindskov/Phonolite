@@ -67,6 +67,7 @@ internal sealed class VulkanRenderer : IRenderer, IImGuiRenderer
 
         // Registered first, so it gets slot 0: what a draw shows when it has no texture of its own.
         _defaultTexture = CreateCheckerboard(_uploader);
+        
         int slot = _bindlessTextures.Register(_defaultTexture);
         Debug.Assert(slot == 0, "The default texture must be in slot 0");
     }
@@ -255,10 +256,10 @@ internal sealed class VulkanRenderer : IRenderer, IImGuiRenderer
         return new MeshHandle(id);
     }
 
-    public TextureHandle CreateTexture(ReadOnlySpan<byte> pixels, int width, int height, string name)
+    public TextureHandle CreateTexture(ReadOnlySpan<byte> pixels, int width, int height, string name, TextureSpecification spec = default)
     {
         var texture = _uploader.UploadTexture(pixels, width, height, name);
-        int id = _bindlessTextures.Register(texture);
+        int id = _bindlessTextures.Register(texture, spec);
         _textures.Add(texture);
         return new TextureHandle(id);
     }

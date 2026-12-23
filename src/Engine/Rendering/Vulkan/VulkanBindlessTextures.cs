@@ -20,7 +20,7 @@ internal sealed class VulkanBindlessTextures : IDisposable
 
     private readonly VulkanContext _context;
     private readonly VkDescriptorPool _pool;
-    private readonly VkSampler _sampler;   // shared by all textures for now
+    private readonly Dictionary<TextureSpecification, VkSampler> _samplers = [];   // one per combination in use
     private int _nextSlot;
     private bool _disposed;
 
@@ -36,29 +36,13 @@ internal sealed class VulkanBindlessTextures : IDisposable
 
         Set = AllocateSet(context, _pool, Layout);
         context.Device.SetDebugName(Set, "Bindless textures");
-
-        // Linear: blend neighbouring pixels. Repeat: UVs above 1 tile the texture.
-        _sampler = context.Device.CreateSampler(
-            new VkSamplerCreateInfo
-            {
-                MagFilter = VkFilter.Linear,
-                MinFilter = VkFilter.Linear,
-                MipmapMode = VkSamplerMipmapMode.Linear,
-                AddressModeU = VkSamplerAddressMode.Repeat,
-                AddressModeV = VkSamplerAddressMode.Repeat,
-                AddressModeW = VkSamplerAddressMode.Repeat,
-                MaxLod = VK.LOD_CLAMP_NONE,
-            },
-            null
-        );
-        context.Device.SetDebugName(_sampler, "Texture sampler");
     }
 
     /// <summary>
     /// Puts a texture in the next free slot and returns the slot number, which the shader uses as the array index.
     /// The texture must be in ShaderReadOnlyOptimal (UploadTexture leaves it there) and outlive every draw using it.
     /// </summary>
-    public unsafe int Register(VulkanTexture texture)
+    public unsafe int Register(VulkanTexture texture, TextureSpecification spec = default)
     {
         Debug.Assert(_nextSlot < MaxTextures, "Bindless texture limit reached");
         int slot = _nextSlot++;   // slots are never reused, as in Crest
@@ -66,7 +50,7 @@ internal sealed class VulkanBindlessTextures : IDisposable
         // What the shader needs to read the texture...
         var image = new VkDescriptorImageInfo
         {
-            Sampler = _sampler,
+            Sampler = GetSampler(spec),
             ImageView = texture.View,
             ImageLayout = VkImageLayout.ShaderReadOnlyOptimal,
         };
@@ -92,9 +76,51 @@ internal sealed class VulkanBindlessTextures : IDisposable
             return;
         _disposed = true;
 
-        _context.Device.DestroySampler(_sampler, null);
+        foreach (var sampler in _samplers.Values)
+            _context.Device.DestroySampler(sampler, null);
         _context.Device.DestroyDescriptorPool(_pool, null);   // also frees the set allocated from it
         _context.Device.DestroyDescriptorSetLayout(Layout, null);
+    }
+
+    /// <summary>
+    /// The sampler for these settings, created the first time they're used. A sampler holds no pixels, only the rules
+    /// for reading them, so textures with the same settings share one.
+    /// </summary>
+    private VkSampler GetSampler(TextureSpecification spec)
+    {
+        if (_samplers.TryGetValue(spec, out var existing))
+            return existing;
+
+        var filter = spec.Filter == TextureFilter.Nearest ? VkFilter.Nearest : VkFilter.Linear;
+        var wrap = spec.WrapMode switch
+        {
+            TextureWrapMode.Repeat => VkSamplerAddressMode.Repeat,
+            TextureWrapMode.Clamp => VkSamplerAddressMode.ClampToEdge,
+            TextureWrapMode.Mirror => VkSamplerAddressMode.MirroredRepeat,
+            _ => throw new ArgumentOutOfRangeException(nameof(spec), spec.WrapMode, "Unknown wrap mode"),
+        };
+
+        var sampler = _context.Device.CreateSampler(
+            new VkSamplerCreateInfo
+            {
+                MagFilter = filter,
+                MinFilter = filter,
+                MipmapMode = VkSamplerMipmapMode.Linear,
+                AddressModeU = wrap,
+                AddressModeV = wrap,
+                AddressModeW = wrap,
+                MaxLod = VK.LOD_CLAMP_NONE,
+                // Takes extra samples along the direction a surface is stretched, so it stays sharp at steep angles.
+                // Not for Nearest: the extra samples would blend the hard pixels.
+                AnisotropyEnable = spec.Filter == TextureFilter.Linear && _context.MaxAnisotropy > 1f,
+                MaxAnisotropy = _context.MaxAnisotropy,
+            },
+            null
+        );
+        _context.Device.SetDebugName(sampler, $"Texture sampler ({spec.Filter}, {spec.WrapMode})");
+
+        _samplers.Add(spec, sampler);
+        return sampler;
     }
 
     private static unsafe VkDescriptorSetLayout CreateLayout(VulkanContext context)

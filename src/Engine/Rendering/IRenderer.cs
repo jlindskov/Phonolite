@@ -36,5 +36,6 @@ public interface IRenderer : IDisposable
     /// <param name="width">Width in pixels.</param>
     /// <param name="height">Height in pixels.</param>
     /// <param name="name">Shown in validation messages and RenderDoc.</param>
-    TextureHandle CreateTexture(ReadOnlySpan<byte> pixels, int width, int height, string name);
+    /// <param name="spec">Filter and wrap mode. Leave it out for Linear and Repeat.</param>
+    TextureHandle CreateTexture(ReadOnlySpan<byte> pixels, int width, int height, string name, TextureSpecification spec = default);
 }
