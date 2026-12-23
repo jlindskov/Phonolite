@@ -12,6 +12,18 @@ internal static class Barriers
         LayerCount = 1,
     };
 
+    /// <summary>
+    /// Part of a colour image with mipmaps: <paramref name="levelCount"/> levels, starting at
+    /// <paramref name="firstLevel"/> (0 = full size).
+    /// </summary>
+    public static VkImageSubresourceRange ColorMips(int firstLevel, int levelCount) => new()
+    {
+        AspectMask = VkImageAspectFlags.ColorBit,
+        BaseMipLevel = firstLevel,
+        LevelCount = levelCount,
+        LayerCount = 1,
+    };
+
     /// <summary>The whole of a depth-only image (D32SFloat has no stencil, so DepthBit alone).</summary>
     public static readonly VkImageSubresourceRange Depth = new()
     {

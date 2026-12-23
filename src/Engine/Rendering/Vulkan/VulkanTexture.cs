@@ -1,3 +1,4 @@
+using System.Numerics;
 using Brutal.VulkanApi;
 using Brutal.VulkanApi.Abstractions;
 using Brutal.VulkanApi.Vma;
@@ -8,7 +9,9 @@ internal sealed class VulkanTexture : IDisposable
 {
     public VkImage Image { get; }
     public VkImageView View { get; }
-
+    
+    public int MipLevels { get; }
+    
     private readonly VulkanContext _context;
     private readonly VmaAllocation _allocation;
     private bool _disposed;
@@ -17,17 +20,19 @@ internal sealed class VulkanTexture : IDisposable
     {
         _context = context;
         
+        MipLevels = BitOperations.Log2((uint)Math.Max(width, height)) + 1; 
+        
         var result = _context.Allocator.CreateImage(
             new VkImageCreateInfo
             {
                 ImageType = VkImageType._2D,
                 Format = VkFormat.R8G8B8A8SRGB,
                 Extent = new VkExtent3D(width, height, 1),
-                MipLevels = 1,
+                MipLevels = MipLevels,
                 ArrayLayers = 1,
                 Samples = VkSampleCountFlags._1Bit,
                 Tiling = VkImageTiling.Optimal,
-                Usage = VkImageUsageFlags.SampledBit | VkImageUsageFlags.TransferDstBit,
+                Usage = VkImageUsageFlags.SampledBit | VkImageUsageFlags.TransferDstBit | VkImageUsageFlags.TransferSrcBit,
                 SharingMode = VkSharingMode.Exclusive,
                 InitialLayout = VkImageLayout.Undefined,
             },
@@ -45,6 +50,8 @@ internal sealed class VulkanTexture : IDisposable
         if (result != VkResult.Success)
             throw new InvalidOperationException($"Creating texture failed: {result}");
         _context.Device.SetDebugName(Image, debugName);
+        
+       
 
         View = _context.Device.CreateImageView(
             new VkImageViewCreateInfo
@@ -52,13 +59,13 @@ internal sealed class VulkanTexture : IDisposable
                 Image = Image,
                 ViewType = VkImageViewType._2D,
                 Format = VkFormat.R8G8B8A8SRGB,
-                SubresourceRange = Barriers.Color,
+                SubresourceRange = Barriers.ColorMips(0, MipLevels),
             },
             null
         );
         
         _context.Device.SetDebugName(View, $"{debugName} View");
-        
+
     }
 
     public void Dispose()

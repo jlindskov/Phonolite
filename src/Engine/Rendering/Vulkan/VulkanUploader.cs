@@ -101,10 +101,15 @@ internal sealed class VulkanUploader : IDisposable
 
         var source = staging.Handle;
         var image = texture.Image;
+        var mipLevels = texture.MipLevels;
 
         Submit(cmd =>
         {
-            Barriers.TransitionImage(cmd , image, Barriers.Color,VkImageLayout.Undefined, VkImageLayout.TransferDstOptimal);
+            // Every level is written to, so all of them start as a copy destination.
+            Barriers.TransitionImage(cmd, image, Barriers.ColorMips(0, mipLevels),
+                VkImageLayout.Undefined, VkImageLayout.TransferDstOptimal);
+
+            // The pixels go into level 0, the full-size image.
             cmd.CopyBufferToImage(source, image, VkImageLayout.TransferDstOptimal,
             [
                 new VkBufferImageCopy
@@ -113,7 +118,43 @@ internal sealed class VulkanUploader : IDisposable
                     ImageExtent = new VkExtent3D(width, height, 1),
                 },
             ]);
-            Barriers.TransitionImage(cmd, image, Barriers.Color,VkImageLayout.TransferDstOptimal,VkImageLayout.ShaderReadOnlyOptimal);
+
+            // Each level is a half-size copy of the one before it.
+            int mipWidth = width;     // size of the previous level
+            int mipHeight = height;
+
+            for (int level = 1; level < mipLevels; level++)
+            {
+                int nextWidth = Math.Max(mipWidth / 2, 1);
+                int nextHeight = Math.Max(mipHeight / 2, 1);
+
+                // The previous level is filled; now it's read from.
+                Barriers.TransitionImage(cmd, image, Barriers.ColorMips(level - 1, 1),
+                    VkImageLayout.TransferDstOptimal, VkImageLayout.TransferSrcOptimal);
+
+                // A blit is a copy that can resize. Offsets are two corners of a box: [0] stays (0, 0, 0).
+                var blit = new VkImageBlit
+                {
+                    SrcSubresource = new VkImageSubresourceLayers { AspectMask = VkImageAspectFlags.ColorBit, MipLevel = level - 1, LayerCount = 1 },
+                    DstSubresource = new VkImageSubresourceLayers { AspectMask = VkImageAspectFlags.ColorBit, MipLevel = level, LayerCount = 1 },
+                };
+                blit.SrcOffsets[1] = new VkOffset3D(mipWidth, mipHeight, 1);
+                blit.DstOffsets[1] = new VkOffset3D(nextWidth, nextHeight, 1);
+
+                cmd.BlitImage(image, VkImageLayout.TransferSrcOptimal, image, VkImageLayout.TransferDstOptimal,
+                    [blit], VkFilter.Linear);
+
+                // Nothing reads the previous level again until the shader does.
+                Barriers.TransitionImage(cmd, image, Barriers.ColorMips(level - 1, 1),
+                    VkImageLayout.TransferSrcOptimal, VkImageLayout.ShaderReadOnlyOptimal);
+
+                mipWidth = nextWidth;
+                mipHeight = nextHeight;
+            }
+
+            // The last level was never read from, so it's still a copy destination.
+            Barriers.TransitionImage(cmd, image, Barriers.ColorMips(mipLevels - 1, 1),
+                VkImageLayout.TransferDstOptimal, VkImageLayout.ShaderReadOnlyOptimal);
         });
 
         return texture;

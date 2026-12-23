@@ -102,7 +102,7 @@ public sealed class SandboxLayer : Layer
         // One mesh, drawn many times: only the matrix differs. The first one spins (and stops while paused).
         context.DrawMesh(_cube, float4x4.CreateRotationY((float)Time.TotalTime * cubeSpinSpeed) * float4x4.CreateTranslation(2f, 0.5f, -2f), _cubeTexture);
         for (int i = 0; i < 5; i++)
-            context.DrawMesh(_cube, float4x4.CreateTranslation(i * 2f - 4f, 0.5f, -5f));
+            context.DrawMesh(_cube, float4x4.CreateTranslation(i * 2f - 4f, 0.5f, -5f), _cubeTexture);
     }
 
     // Runs every frame: there are no panel objects to keep, you just describe what the panel looks like right now.
