@@ -19,7 +19,7 @@ internal sealed class VulkanRenderContext(
     private float _aspect;
     private float4x4 _viewProjection;
 
-    public void DrawMesh(MeshHandle mesh, float4x4 model)
+    public void DrawMesh(MeshHandle mesh, float4x4 model, TextureHandle texture = default)
     {
         Debug.Assert(_recording, "DrawMesh called outside OnRender");
         Debug.Assert(mesh.IsValid, "DrawMesh with a default MeshHandle");
@@ -31,7 +31,7 @@ internal sealed class VulkanRenderContext(
         _commandBuffer.PushConstants(pipeline.Layout,
             VkShaderStageFlags.VertexBit | VkShaderStageFlags.FragmentBit,   // must match the pipeline's range
             ByteSize.Zero,
-            new MeshPushConstants { Vertices = m.VertexBuffer.Address.Value, Mvp = mvp });
+            new MeshPushConstants { Vertices = m.VertexBuffer.Address.Value, Mvp = mvp, TextureIndex = texture.Id});
         _commandBuffer.BindIndexBuffer(m.IndexBuffer.Handle, default, VkIndexType.UInt32);
         _commandBuffer.DrawIndexed(m.IndexCount, 1, 0, 0, 0);
     }

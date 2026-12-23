@@ -26,6 +26,7 @@ internal sealed class VulkanRenderer : IRenderer, IImGuiRenderer
     private readonly VulkanRenderContext _renderContext;
     private readonly VulkanUploader _uploader;
     private readonly List<VulkanMesh> _meshes = [];   // index = MeshHandle.Id - 1; the render context reads the same list
+    private readonly List<VulkanTexture> _textures = [];   // from CreateTexture; kept only to dispose them
 
     private VulkanImGui? _imGui;   // null until ImGuiSystem asks for it
 
@@ -254,6 +255,14 @@ internal sealed class VulkanRenderer : IRenderer, IImGuiRenderer
         return new MeshHandle(id);
     }
 
+    public TextureHandle CreateTexture(ReadOnlySpan<byte> pixels, int width, int height, string name)
+    {
+        var texture = _uploader.UploadTexture(pixels, width, height, name);
+        int id = _bindlessTextures.Register(texture);
+        _textures.Add(texture);
+        return new TextureHandle(id);
+    }
+
     public void Dispose()
     {
         if (_disposed)
@@ -265,7 +274,8 @@ internal sealed class VulkanRenderer : IRenderer, IImGuiRenderer
         // Everything holding VMA memory goes before the context, which destroys the allocator.
         foreach (var mesh in _meshes)
             mesh.Dispose();
-
+        foreach (var texture in _textures)
+            texture.Dispose();
         _defaultTexture.Dispose();
 
         _pipeline.Dispose();

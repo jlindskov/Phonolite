@@ -11,11 +11,12 @@ struct Vertex
     float2 uv; 
 };
 
-// Must match MeshPushConstants in C#: a GPU pointer is a ulong (VkDeviceAddress) there. 72 bytes.
+// Must match MeshPushConstants in C#: a GPU pointer is a ulong (VkDeviceAddress) there. The C# struct is 80 bytes.
 struct PushConstants
 {
     Vertex*  vertices;   // offset 0
     float4x4 mvp;        // offset 8: model * view * projection
+    int      textureIndex;   // offset 72: slot in textures[]
 };
 
 // Every texture there is: VulkanBindlessTextures' array. A texture's slot number is its index here.
@@ -46,7 +47,7 @@ VSOutput vertexMain(uint vertexIndex : SV_VertexID)
 [shader("fragment")]
 float4 fragmentMain(VSOutput input) : SV_Target
 {
-    return textures[0].Sample(input.uv);   // slot 0 for everything, until each draw picks its own
+    return textures[pc.textureIndex].Sample(input.uv);
     //return float4(input.uv, 0.0, 1.0);
     //return float4(input.color, 1.0);
 }

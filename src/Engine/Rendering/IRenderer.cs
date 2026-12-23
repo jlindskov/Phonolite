@@ -3,7 +3,7 @@ namespace Phonolite.Rendering;
 /// <summary>
 /// The engine's view of the GPU. No Vulkan types appear here or anywhere else outside Rendering/Vulkan,
 /// which fixes Crest's leak (GPUBufferVulkan in Model, raw GPU addresses in GPUContext): game code gets
-/// handles (MeshHandle) and an IRenderContext to draw with, never buffers or command buffers.
+/// handles (MeshHandle, TextureHandle) and an IRenderContext to draw with, never buffers or command buffers.
 /// </summary>
 public interface IRenderer : IDisposable
 {
@@ -27,4 +27,14 @@ public interface IRenderer : IDisposable
     /// time (e.g. OnAttach), not every frame. The renderer owns the mesh until shutdown. Indices form a triangle list.
     /// </summary>
     MeshHandle CreateMesh(ReadOnlySpan<Vertex> vertices, ReadOnlySpan<uint> indices);
+
+    /// <summary>
+    /// Uploads a texture to the GPU and returns its handle. Blocks like CreateMesh, so call it at load time. The
+    /// renderer owns the texture until shutdown.
+    /// </summary>
+    /// <param name="pixels">RGBA, one byte each (sRGB colours), row by row from the top-left.</param>
+    /// <param name="width">Width in pixels.</param>
+    /// <param name="height">Height in pixels.</param>
+    /// <param name="name">Shown in validation messages and RenderDoc.</param>
+    TextureHandle CreateTexture(ReadOnlySpan<byte> pixels, int width, int height, string name);
 }
