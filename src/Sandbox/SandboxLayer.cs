@@ -21,7 +21,7 @@ public sealed class SandboxLayer : Layer
     private float _logTimer;
     private MeshHandle _grid, _cube, _sphere, _cylinder, _plane;
     private float cubeSpinSpeed = 1f;
-    private TextureHandle _testTexture;
+    private TextureHandle _cubeTexture;
     
     // A little above the ground, looking slightly down.
     private readonly Camera _camera = new() { Position = new float3(0f, 1.5f, 5f), Pitch = -0.2f };
@@ -38,13 +38,7 @@ public sealed class SandboxLayer : Layer
         _cylinder = Primitives.CreateCylinder(App.Renderer);
         _plane = Primitives.CreatePlane(App.Renderer);
         
-        ReadOnlySpan<byte> pixels =
-        [
-            255, 0, 0, 255,     0, 255, 0, 255,       // red, green
-            0, 0, 255, 255,     255, 255, 255, 255,   // blue, white
-        ];
-        _testTexture = App.Renderer.CreateTexture(pixels, 2, 2, "test texture");
-
+        _cubeTexture = TextureLoader.Load(App.Renderer, "crate.png");
         Log.App.Info($"{Name} attached. WASD move, F or hold right mouse to fly the camera (WASD, E/Q, Shift), Space jump, P pause, Esc quit");
     }
     public override void OnDetach() => Log.App.Info($"{Name} detached");
@@ -106,7 +100,7 @@ public sealed class SandboxLayer : Layer
         context.DrawMesh(_plane, float4x4.CreateTranslation(4f, 0.01f, -2f));   // lifted so it doesn't flicker against the grid
 
         // One mesh, drawn many times: only the matrix differs. The first one spins (and stops while paused).
-        context.DrawMesh(_cube, float4x4.CreateRotationY((float)Time.TotalTime * cubeSpinSpeed) * float4x4.CreateTranslation(2f, 0.5f, -2f), _testTexture);
+        context.DrawMesh(_cube, float4x4.CreateRotationY((float)Time.TotalTime * cubeSpinSpeed) * float4x4.CreateTranslation(2f, 0.5f, -2f), _cubeTexture);
         for (int i = 0; i < 5; i++)
             context.DrawMesh(_cube, float4x4.CreateTranslation(i * 2f - 4f, 0.5f, -5f));
     }
