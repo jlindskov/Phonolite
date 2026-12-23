@@ -1,4 +1,5 @@
-﻿using Brutal;
+﻿using System.Diagnostics;
+using Brutal;
 using Brutal.VulkanApi;
 using Brutal.VulkanApi.Abstractions;
 
@@ -87,6 +88,35 @@ internal sealed class VulkanUploader : IDisposable
         Submit(cmd => cmd.CopyBuffer(source, destination, (ByteSize64)size));
 
         return gpu;
+    }
+    
+    public VulkanTexture UploadTexture(ReadOnlySpan<byte> pixels, int width, int height, string name)
+    {
+        var size = width * height * 4;
+        Debug.Assert(pixels.Length == size);
+        var texture = new VulkanTexture(_context, width, height, name);
+        
+        using var staging = VulkanBuffer.CreateStaging(_context, (ulong)size);
+        staging.Write(pixels); 
+
+        var source = staging.Handle;
+        var image = texture.Image;
+
+        Submit(cmd =>
+        {
+            Barriers.TransitionImage(cmd , image, Barriers.Color,VkImageLayout.Undefined, VkImageLayout.TransferDstOptimal);
+            cmd.CopyBufferToImage(source, image, VkImageLayout.TransferDstOptimal,
+            [
+                new VkBufferImageCopy
+                {
+                    ImageSubresource = new VkImageSubresourceLayers { AspectMask = VkImageAspectFlags.ColorBit, LayerCount = 1 },
+                    ImageExtent = new VkExtent3D(width, height, 1),
+                },
+            ]);
+            Barriers.TransitionImage(cmd, image, Barriers.Color,VkImageLayout.TransferDstOptimal,VkImageLayout.ShaderReadOnlyOptimal);
+        });
+
+        return texture;
     }
 
     public void Dispose()

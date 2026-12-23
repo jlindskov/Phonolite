@@ -103,7 +103,6 @@ internal sealed unsafe class VulkanContext : IDisposable
         };
 
         // Buffer device addresses: shaders read buffers through pointers (vertex pulling, as in Crest).
-        // Later: the descriptor-indexing flags for bindless textures (2.5) go here too.
         var features12 = new VkPhysicalDeviceVulkan12Features
         {
             Next = &features11,
@@ -111,6 +110,11 @@ internal sealed unsafe class VulkanContext : IDisposable
             // Lets buffer data use C-style packing (float3 = 12 bytes), which -fvk-use-scalar-layout in
             // Shaders.targets compiles to. Without it, validation rejects any shader reading such a struct.
             ScalarBlockLayout = true,
+            // Bindless textures (VulkanBindlessTextures): an array without a fixed size in the shader, with slots
+            // that may be empty and may be filled while the array is in use.
+            RuntimeDescriptorArray = true,
+            DescriptorBindingPartiallyBound = true,
+            DescriptorBindingSampledImageUpdateAfterBind = true,
         };
 
         // Both are core (and required) in Vulkan 1.3, but still have to be switched on.

@@ -17,7 +17,9 @@ internal sealed class VulkanPipeline : IDisposable
     /// Size in bytes of the shader's push-constant struct, or 0 for none. Must match the C# struct that's pushed
     /// (pass sizeof(YourStruct)). Vulkan guarantees at least 128 bytes.
     /// </param>
-    public unsafe VulkanPipeline(VulkanContext context, VkFormat colorFormat, string shaderName, int pushConstantSize)
+    /// <param name="textureLayout">Descriptor set 0: the bindless texture array.</param>
+    public unsafe VulkanPipeline(VulkanContext context, VkFormat colorFormat, string shaderName, int pushConstantSize,
+        VkDescriptorSetLayout textureLayout)
     {
         _context = context;
         byte[] vertCode = LoadSpirv($"{shaderName}.vert.spv");
@@ -42,7 +44,7 @@ internal sealed class VulkanPipeline : IDisposable
         
         var vertexInput = new VkPipelineVertexInputStateCreateInfo();
         // One push-constant range, visible to both stages, starting at offset 0. The draw's PushConstants call
-        // must use the same stage flags. No descriptor sets yet (bindless textures add one in 2.5).
+        // must use the same stage flags.
         var pushConstants = new VkPushConstantRange
         {
             StageFlags = VkShaderStageFlags.VertexBit | VkShaderStageFlags.FragmentBit,
@@ -50,8 +52,8 @@ internal sealed class VulkanPipeline : IDisposable
             Size = (ByteSize32)pushConstantSize,
         };
         Layout = pushConstantSize > 0
-            ? context.Device.CreatePipelineLayout([], [pushConstants], null)
-            : context.Device.CreatePipelineLayout([], [], null);
+            ? context.Device.CreatePipelineLayout([textureLayout], [pushConstants], null)
+            : context.Device.CreatePipelineLayout([textureLayout], [], null);
         context.Device.SetDebugName(Layout, $"{shaderName} Pipeline Layout");
 
         Handle = context.Device.CreateGraphicsPipeline(

@@ -19,4 +19,33 @@ internal static class Barriers
         LevelCount = 1,
         LayerCount = 1,
     };
+    
+    // Deliberately coarse: waits for all earlier GPU work and blocks all later work.
+    // Correct for any layout change; narrow the stages per transition if profiling ever shows it matters.
+    public static unsafe void TransitionImage(
+        CommandBuffer commandBuffer,
+        VkImage image,
+        VkImageSubresourceRange range,
+        VkImageLayout from,
+        VkImageLayout to
+    )
+    {
+        var barrier = new VkImageMemoryBarrier2
+        {
+            SrcStageMask = VkPipelineStageFlags2.AllCommandsBit,
+            SrcAccessMask = VkAccessFlags2.MemoryWriteBit,
+            DstStageMask = VkPipelineStageFlags2.AllCommandsBit,
+            DstAccessMask = VkAccessFlags2.MemoryWriteBit | VkAccessFlags2.MemoryReadBit,
+            OldLayout = from,
+            NewLayout = to,
+            Image = image,
+            SubresourceRange = range,
+        };
+
+        commandBuffer.PipelineBarrier2(new VkDependencyInfo
+        {
+            ImageMemoryBarrierCount = 1,
+            ImageMemoryBarriers = &barrier,
+        });
+    }
 }

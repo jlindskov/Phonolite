@@ -3,7 +3,7 @@
 // indexes it with SV_VertexID. With an indexed draw, SV_VertexID is the value read from the index buffer.
 
 // Must match Phonolite.Rendering.Vertex field for field. -fvk-use-scalar-layout (Shaders.targets) packs it
-// like C#: float3 = 12 bytes, so 24 bytes per vertex with no padding.
+// like C#: float3 = 12 bytes, float2 = 8, so 32 bytes per vertex with no padding.
 struct Vertex
 {
     float3 position;
@@ -17,6 +17,9 @@ struct PushConstants
     Vertex*  vertices;   // offset 0
     float4x4 mvp;        // offset 8: model * view * projection
 };
+
+// Every texture there is: VulkanBindlessTextures' array. A texture's slot number is its index here.
+[[vk::binding(0, 0)]] Sampler2D textures[];
 
 [[vk::push_constant]] PushConstants pc;
 
@@ -43,8 +46,7 @@ VSOutput vertexMain(uint vertexIndex : SV_VertexID)
 [shader("fragment")]
 float4 fragmentMain(VSOutput input) : SV_Target
 {
-    // sample uv
-    
-    return float4(input.uv, 0.0, 1.0);
+    return textures[0].Sample(input.uv);   // slot 0 for everything, until each draw picks its own
+    //return float4(input.uv, 0.0, 1.0);
     //return float4(input.color, 1.0);
 }

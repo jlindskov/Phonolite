@@ -8,9 +8,10 @@ namespace Phonolite.Rendering.Vulkan;
 
 /// <summary>
 /// The Vulkan IRenderContext. One instance, reused every frame: VulkanRenderer calls Begin with the frame's
-/// command buffer before the layers render and End after. Borrows the pipeline and the mesh list; owns nothing.
+/// command buffer before the layers render and End after. Borrows the pipeline, textures and mesh list; owns nothing.
 /// </summary>
-internal sealed class VulkanRenderContext(VulkanPipeline pipeline, IReadOnlyList<VulkanMesh> meshes) : IRenderContext
+internal sealed class VulkanRenderContext(
+    VulkanPipeline pipeline, VulkanBindlessTextures textures, IReadOnlyList<VulkanMesh> meshes) : IRenderContext
 {
     private CommandBuffer _commandBuffer;
     private bool _recording;
@@ -42,7 +43,9 @@ internal sealed class VulkanRenderContext(VulkanPipeline pipeline, IReadOnlyList
         _commandBuffer = cmd;
         _recording = true;
         _aspect = aspectRatio;
-        
+
+        // Once per frame is enough: every draw reads from the same array.
+        _commandBuffer.BindDescriptorSets(VkPipelineBindPoint.Graphics, pipeline.Layout, 0, [textures.Set], []);
     }
 
     public void End()

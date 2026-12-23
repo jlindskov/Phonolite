@@ -20,6 +20,8 @@ internal sealed class VulkanRenderer : IRenderer, IImGuiRenderer
     private readonly VulkanContext _context;
     private readonly FrameData[] _frames;
     private readonly VulkanSwapchain _swapchain;
+    private readonly VulkanBindlessTextures _bindlessTextures;
+    private readonly VulkanTexture _defaultTexture;   // slot 0
     private readonly VulkanPipeline _pipeline;
     private readonly VulkanRenderContext _renderContext;
     private readonly VulkanUploader _uploader;
@@ -55,10 +57,17 @@ internal sealed class VulkanRenderer : IRenderer, IImGuiRenderer
 
         _swapchainSize = window.FrameBufferSize;
         _swapchain = new VulkanSwapchain(_context, _swapchainSize);
-        _pipeline = new VulkanPipeline(_context, _swapchain.Format, "mesh", Unsafe.SizeOf<MeshPushConstants>());
-        _renderContext = new VulkanRenderContext(_pipeline, _meshes);
+        _bindlessTextures = new VulkanBindlessTextures(_context);
+        _pipeline = new VulkanPipeline(_context, _swapchain.Format, "mesh", Unsafe.SizeOf<MeshPushConstants>(),
+            _bindlessTextures.Layout);
+        _renderContext = new VulkanRenderContext(_pipeline, _bindlessTextures, _meshes);
 
         _uploader = new VulkanUploader(_context);
+
+        // Registered first, so it gets slot 0: what a draw shows when it has no texture of its own.
+        _defaultTexture = CreateCheckerboard(_uploader);
+        int slot = _bindlessTextures.Register(_defaultTexture);
+        Debug.Assert(slot == 0, "The default texture must be in slot 0");
     }
 
     public string DeviceName => _context.DeviceName;
@@ -109,10 +118,10 @@ internal sealed class VulkanRenderer : IRenderer, IImGuiRenderer
         frame.CommandBuffer.Reset();
         frame.CommandBuffer.Begin(VkCommandBufferUsageFlags.OneTimeSubmitBit);
 
-        TransitionImage(frame.CommandBuffer, _swapchain.GetImage(_imageIndex), Barriers.Color,
+        Barriers.TransitionImage(frame.CommandBuffer, _swapchain.GetImage(_imageIndex), Barriers.Color,
             VkImageLayout.Undefined, VkImageLayout.ColorAttachmentOptimal);
         // Undefined each frame: last frame's depth values are thrown away, and the clear below rewrites them.
-        TransitionImage(frame.CommandBuffer, _swapchain.DepthImage, Barriers.Depth,
+        Barriers.TransitionImage(frame.CommandBuffer, _swapchain.DepthImage, Barriers.Depth,
             VkImageLayout.Undefined, VkImageLayout.DepthAttachmentOptimal);
 
         var colorAttachment = new VkRenderingAttachmentInfo
@@ -166,7 +175,7 @@ internal sealed class VulkanRenderer : IRenderer, IImGuiRenderer
 
         _imGui?.Draw(frame.CommandBuffer, _imageIndex);   // on top of everything
 
-        TransitionImage(frame.CommandBuffer, _swapchain.GetImage(_imageIndex), Barriers.Color,
+        Barriers.TransitionImage(frame.CommandBuffer, _swapchain.GetImage(_imageIndex), Barriers.Color,
             VkImageLayout.ColorAttachmentOptimal, VkImageLayout.PresentSrcKHR);
 
         frame.CommandBuffer.End();
@@ -257,7 +266,10 @@ internal sealed class VulkanRenderer : IRenderer, IImGuiRenderer
         foreach (var mesh in _meshes)
             mesh.Dispose();
 
+        _defaultTexture.Dispose();
+
         _pipeline.Dispose();
+        _bindlessTextures.Dispose();
         foreach (var frame in _frames)
             frame.Dispose();
         _swapchain.Dispose();
@@ -265,32 +277,27 @@ internal sealed class VulkanRenderer : IRenderer, IImGuiRenderer
         _context.Dispose();
     }
 
-    // Deliberately coarse: waits for all earlier GPU work and blocks all later work.
-    // Correct for any layout change; narrow the stages per transition if profiling ever shows it matters.
-    private static unsafe void TransitionImage(
-        CommandBuffer commandBuffer,
-        VkImage image,
-        VkImageSubresourceRange range,
-        VkImageLayout from,
-        VkImageLayout to
-    )
+    /// <summary>Magenta and black, as in Crest: impossible to mistake for a real texture.</summary>
+    private static VulkanTexture CreateCheckerboard(VulkanUploader uploader)
     {
-        var barrier = new VkImageMemoryBarrier2
-        {
-            SrcStageMask = VkPipelineStageFlags2.AllCommandsBit,
-            SrcAccessMask = VkAccessFlags2.MemoryWriteBit,
-            DstStageMask = VkPipelineStageFlags2.AllCommandsBit,
-            DstAccessMask = VkAccessFlags2.MemoryWriteBit | VkAccessFlags2.MemoryReadBit,
-            OldLayout = from,
-            NewLayout = to,
-            Image = image,
-            SubresourceRange = range,
-        };
+        const int size = 64;
+        const int squareSize = 8;
 
-        commandBuffer.PipelineBarrier2(new VkDependencyInfo
+        var pixels = new byte[size * size * 4];   // RGBA, one byte each. All zero to begin with, so black.
+        for (int y = 0; y < size; y++)
         {
-            ImageMemoryBarrierCount = 1,
-            ImageMemoryBarriers = &barrier,
-        });
+            for (int x = 0; x < size; x++)
+            {
+                int i = (y * size + x) * 4;   // where this pixel starts
+                bool magenta = (x / squareSize + y / squareSize) % 2 == 0;
+                if (magenta)
+                {
+                    pixels[i] = 255;       // R
+                    pixels[i + 2] = 255;   // B
+                }
+                pixels[i + 3] = 255;       // A
+            }
+        }
+        return uploader.UploadTexture(pixels, size, size, "Default texture");
     }
 }
