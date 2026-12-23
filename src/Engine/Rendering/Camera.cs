@@ -35,7 +35,19 @@ public sealed class Camera
         return view; 
     }
 
-    
-    public float4x4 GetProjection(float aspect) =>
-        float4x4.CreatePerspectiveFieldOfView(FieldOfView, aspect, Near, Far);
+    /// <summary>
+    /// Reversed depth: 1 at the near plane, 0 at the far plane. Perspective squeezes everything far away into a tiny
+    /// range of depth values, and floats are most precise near 0, so that's where the far end goes.
+    /// The renderer's depth clear and the pipeline's depth test have to match this.
+    /// </summary>
+    public float4x4 GetProjection(float aspect)
+    {
+        var projection = float4x4.CreatePerspectiveFieldOfView(FieldOfView, aspect, Near, Far);
+
+        // Only these two numbers decide the depth. BRUTAL refuses a near plane behind the far plane, so instead of
+        // swapping the arguments, this writes what the formula gives with Near and Far swapped.
+        projection.Z.Z = Near / (Far - Near);
+        projection.W.Z = Near * Far / (Far - Near);
+        return projection;
+    }
 }

@@ -64,11 +64,13 @@ internal sealed class VulkanRenderer : IRenderer, IImGuiRenderer
         _renderContext = new VulkanRenderContext(_pipeline, _bindlessTextures, _meshes);
 
         _uploader = new VulkanUploader(_context);
+        
 
         // Registered first, so it gets slot 0: what a draw shows when it has no texture of its own.
         _defaultTexture = CreateCheckerboard(_uploader);
         
-        int slot = _bindlessTextures.Register(_defaultTexture);
+        int slot = _bindlessTextures.Register(_defaultTexture, 
+            new TextureSpecification { Filter = TextureFilter.Nearest });
         Debug.Assert(slot == 0, "The default texture must be in slot 0");
     }
 
@@ -140,7 +142,7 @@ internal sealed class VulkanRenderer : IRenderer, IImGuiRenderer
             ImageLayout = VkImageLayout.DepthAttachmentOptimal,
             LoadOp = VkAttachmentLoadOp.Clear,
             StoreOp = VkAttachmentStoreOp.DontCare,   // nobody reads depth after the frame, so don't write it back
-            ClearValue = new VkClearDepthStencilValue { Depth = 1.0f },   // 1 = far plane
+            ClearValue = new VkClearDepthStencilValue { Depth = 0.0f },   // 0 = far plane (reversed, see Camera.GetProjection)
         };
 
         frame.CommandBuffer.BeginRendering(

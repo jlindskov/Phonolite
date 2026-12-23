@@ -42,6 +42,14 @@ internal sealed class VulkanPipeline : IDisposable
         var dynamicState = new VkPipelineDynamicStateCreateInfo { DynamicStateCount = 2, DynamicStates = dynamicStates };
         var viewportState = new VkPipelineViewportStateCreateInfo { ViewportCount = 1, ScissorCount = 1 };
         
+        // Reversed depth (see Camera.GetProjection): closer is larger. BRUTAL's presets assume the opposite.
+        var depthStencil = new VkPipelineDepthStencilStateCreateInfo
+        {
+            DepthTestEnable = true,
+            DepthWriteEnable = true,
+            DepthCompareOp = VkCompareOp.GreaterOrEqual,
+        };
+
         var vertexInput = new VkPipelineVertexInputStateCreateInfo();
         // One push-constant range, visible to both stages, starting at offset 0. The draw's PushConstants call
         // must use the same stage flags.
@@ -70,7 +78,7 @@ internal sealed class VulkanPipeline : IDisposable
                 RasterizationState = Presets.Rasterization.Fill.CullNone,
                 MultisampleState = Presets.Multisample.None,
                 ColorBlendState = Presets.BlendState.BlendNone,
-                DepthStencilState = Presets.DepthStencil.DepthTestWrite,
+                DepthStencilState = &depthStencil,
                 Layout = Layout,
 
             },
