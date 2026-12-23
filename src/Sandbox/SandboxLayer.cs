@@ -30,6 +30,11 @@ public sealed class SandboxLayer : Layer
     private bool _showImGuiDemo;
     private SoundHandle sound; 
 
+    // The sound started from the Sound panel. Space plays its own copies on top.
+    private VoiceHandle _panelVoice;
+    private float _panelVolumeDb = -6f;
+    private bool _panelLoop = true;
+
     public override void OnAttach()
     {
         _cameraController = new FlyCameraController(_camera);
@@ -138,6 +143,8 @@ public sealed class SandboxLayer : Layer
             ImGui.SliderFloat("Shift multiplier"u8, ref _cameraController.FastMultiplier, 1f, 10f);
             ImGui.SliderFloat("Sensitivity"u8, ref _cameraController.Sensitivity, 0.0005f, 0.01f, "%.4f"u8);
 
+            DrawSoundPanel();
+
             ImGui.SeparatorText("Time"u8);
             // TimeScale is a property, and "ref" only works on variables: copy it out and back.
             float timeScale = Time.TimeScale;
@@ -156,6 +163,35 @@ public sealed class SandboxLayer : Layer
         if (_showImGuiDemo)
             ImGui.ShowDemoWindow(ref _showImGuiDemo);
     }
+
+    private void DrawSoundPanel()
+    {
+        ImGui.SeparatorText("Sound"u8);
+        var audio = App.AudioDevice;
+
+        if (ImGui.Button("Play"u8))
+        {
+            // One-shots layer. A loop is replaced, or the old one would keep going with no handle left to stop it.
+            if (_panelLoop)
+                audio.Stop(_panelVoice);
+            _panelVoice = audio.Play(sound, DbToVolume(_panelVolumeDb), _panelLoop);
+        }
+        ImGui.SameLine();
+        if (ImGui.Button("Stop"u8))
+            audio.Stop(_panelVoice);
+        ImGui.SameLine();
+        ImGui.Text(audio.IsPlaying(_panelVoice) ? "Playing"u8 : "Stopped"u8);
+        ImGui.Text($"Voices: {audio.VoicesInUse} / {audio.VoiceCount}");
+
+        if (ImGui.SliderFloat("Volume"u8, ref _panelVolumeDb, MinVolumeDb, 0f, "%.1f dB"u8))
+            audio.SetVolume(_panelVoice, DbToVolume(_panelVolumeDb));
+        if (ImGui.Checkbox("Loop"u8, ref _panelLoop))
+            audio.SetLooping(_panelVoice, _panelLoop);
+    }
+
+    // The engine's volume is linear. The bottom of the slider is fully silent, like a fader.
+    private const float MinVolumeDb = -60f;
+    private static float DbToVolume(float db) => db <= MinVolumeDb ? 0f : MathF.Pow(10f, db / 20f);
 
     public override void OnEvent(Event e)
     {

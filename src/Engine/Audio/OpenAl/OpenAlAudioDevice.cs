@@ -8,20 +8,34 @@ using Brutal.OpenAlApi;
 
 internal sealed class OpenAlAudioDevice : IAudioDevice
 {
-    public struct Voice()
+    private struct Voice()
     {
         public AlSource Source = Al.GenSource();
         public ulong PlayingId = 0; 
     }
     
     public string DeviceName { get; }
+    public int VoiceCount => _voices.Length;
+
+    public int VoicesInUse
+    {
+        get
+        {
+            int count = 0;
+            foreach (var voice in _voices)
+            {
+                if (IsInUse(voice.Source))
+                    count++;
+            }
+            return count;
+        }
+    }
 
     private readonly Device _device;
     private readonly Context _context;
-    private readonly AlSource _source;   // the one voice, for now
     private readonly List<AlBuffer> _buffers = new List<AlBuffer>();
 
-    private ulong playingId = 0;
+    private ulong _playingId = 0;
     
     private readonly Voice[] _voices;
 
@@ -39,7 +53,6 @@ internal sealed class OpenAlAudioDevice : IAudioDevice
             for (int i = 0; i < _voices.Length; i++)
                 _voices[i] = new Voice();
             
-            _source = Al.GenSource();
             Al.ThrowIfError();
         }
         catch
@@ -71,21 +84,52 @@ internal sealed class OpenAlAudioDevice : IAudioDevice
         return new SoundHandle(id);
     }
 
-    public void Play(SoundHandle sound)
+    public VoiceHandle Play(SoundHandle sound, float volume = 1f, bool loop = false)
     {
-        if (!sound.IsValid) return;
+        if (!sound.IsValid) return default;
 
-        var index = FindFreeVoice(); 
+        int index = FindFreeVoice();
         ref var voice = ref _voices[index];
-        
+
         voice.Source.Stop();
         voice.Source.Buffer = _buffers[sound.Id - 1];
+        // A voice keeps its settings from the last sound, so set all of them every time.
+        voice.Source.Gain = Math.Clamp(volume, 0f, 1f);
+        voice.Source.Looping = loop;
         voice.Source.Play();
-        voice.PlayingId = ++playingId;
-       
+        voice.PlayingId = ++_playingId;
+
+        Al.ThrowIfError();
+        return new VoiceHandle(index, voice.PlayingId);
+    }
+
+    public void Stop(VoiceHandle voice)
+    {
+        if (!TryGetSource(voice, out var source)) return;
+
+        source.Stop();
         Al.ThrowIfError();
     }
-    
+
+    public void SetVolume(VoiceHandle voice, float volume)
+    {
+        if (!TryGetSource(voice, out var source)) return;
+
+        source.Gain = Math.Clamp(volume, 0f, 1f);
+        Al.ThrowIfError();
+    }
+
+    public void SetLooping(VoiceHandle voice, bool loop)
+    {
+        if (!TryGetSource(voice, out var source)) return;
+
+        source.Looping = loop;
+        Al.ThrowIfError();
+    }
+
+    public bool IsPlaying(VoiceHandle voice) =>
+        TryGetSource(voice, out var source) && source.State == AlSourceState.Playing;
+
     public void Dispose()
     {
         foreach (var voice in _voices)
@@ -104,26 +148,43 @@ internal sealed class OpenAlAudioDevice : IAudioDevice
         _device.Dispose();
     }
 
+    /// <summary>False if the handle is empty, or its voice has been reused for another sound.</summary>
+    private bool TryGetSource(VoiceHandle handle, out AlSource source)
+    {
+        source = default;
+        if (!handle.IsValid || _voices[handle.Index].PlayingId != handle.PlayingId)
+            return false;
+
+        source = _voices[handle.Index].Source;   // just OpenAL's id for the source, so a copy works too
+        return true;
+    }
+
+    // A paused voice still belongs to its sound, so it isn't free.
+    private static bool IsInUse(AlSource source) => source.State is AlSourceState.Playing or AlSourceState.Paused;
+
+    /// <summary>
+    /// A voice that isn't in use. If all are, the oldest one that isn't looping: a loop (music, ambience) is usually the
+    /// oldest, and losing it is much more noticeable than losing a one-shot. A loop is only taken if all of them loop.
+    /// </summary>
     private int FindFreeVoice()
     {
-        ulong oldestVoice = ulong.MaxValue; 
-        int oldestIndex = 0;
+        int oldest = 0;
+        int oldestOneShot = -1;   // -1: none found
+
         for (int i = 0; i < _voices.Length; i++)
         {
             ref var voice = ref _voices[i];
-            
-            if (voice.Source.State is not (AlSourceState.Playing or AlSourceState.Paused))            {
+
+            if (!IsInUse(voice.Source))
                 return i;
-            }
-            
-            if (voice.PlayingId < oldestVoice)
-            {
-                oldestVoice = voice.PlayingId; 
-                oldestIndex = i;
-            }
+
+            if (voice.PlayingId < _voices[oldest].PlayingId)
+                oldest = i;
+
+            if (!voice.Source.Looping && (oldestOneShot < 0 || voice.PlayingId < _voices[oldestOneShot].PlayingId))
+                oldestOneShot = i;
         }
 
-        return oldestIndex; 
+        return oldestOneShot >= 0 ? oldestOneShot : oldest;
     }
-
 }
