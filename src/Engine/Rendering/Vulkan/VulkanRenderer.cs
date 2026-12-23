@@ -69,8 +69,7 @@ internal sealed class VulkanRenderer : IRenderer, IImGuiRenderer
         // Registered first, so it gets slot 0: what a draw shows when it has no texture of its own.
         _defaultTexture = CreateCheckerboard(_uploader);
         
-        int slot = _bindlessTextures.Register(_defaultTexture, 
-            new TextureSpecification { Filter = TextureFilter.Nearest });
+        int slot = _bindlessTextures.Register(_defaultTexture);
         Debug.Assert(slot == 0, "The default texture must be in slot 0");
     }
 
@@ -299,8 +298,8 @@ internal sealed class VulkanRenderer : IRenderer, IImGuiRenderer
     /// <summary>Magenta and black, as in Crest: impossible to mistake for a real texture.</summary>
     private static VulkanTexture CreateCheckerboard(VulkanUploader uploader)
     {
-        const int size = 64;
-        const int squareSize = 8;
+        const int size = 512;        // large, so the blended edges between squares stay narrow
+        const int squareSize = 64;   // 8x8 squares
 
         var pixels = new byte[size * size * 4];   // RGBA, one byte each. All zero to begin with, so black.
         for (int y = 0; y < size; y++)
