@@ -21,6 +21,7 @@ public sealed class SandboxLayer : Layer
     private float2 _position = new(0f, 0.5f);   // just above the ground
     private float _logTimer;
     private MeshHandle _grid, _cube, _sphere, _cylinder, _plane;
+    private Model _boxModel = null!;   // set in OnAttach
     private float cubeSpinSpeed = 1f;
     private MaterialHandle _unlitWhite, _crate, _pixelCrate, _sphereHandle, _cylinderHandle;
 
@@ -54,6 +55,7 @@ public sealed class SandboxLayer : Layer
         _sphere = Primitives.CreateSphere(App.Renderer);
         _cylinder = Primitives.CreateCylinder(App.Renderer);
         _plane = Primitives.CreatePlane(App.Renderer);
+        _boxModel = ModelLoader.Load(App.Renderer, "models/BoxInterleaved.glb");
 
         sound = SoundLoader.Load(App.AudioDevice, "voice.wav");
         var crate = TextureLoader.Load(App.Renderer, "crate.png");
@@ -137,6 +139,10 @@ public sealed class SandboxLayer : Layer
         context.DrawMesh(_grid, float4x4.Identity, _unlitWhite);
         context.DrawMesh(_sphere, float4x4.CreateTranslation(-2f, 0.5f, -2f), _sphereHandle);
         context.DrawMesh(_cylinder, float4x4.CreateTranslation(0f, 0.5f, -2f), _cylinderHandle);
+        // From a file. It should look just like our own cube.
+        foreach (var mesh in _boxModel.Meshes)
+            context.DrawMesh(mesh, float4x4.CreateTranslation(-4f, 0.5f, -2f), _sphereHandle);
+
         // No material on purpose: this is what a forgotten one looks like.
         context.DrawMesh(_plane, float4x4.CreateTranslation(4f, 0.01f, -2f));   // lifted so it doesn't flicker against the grid
 

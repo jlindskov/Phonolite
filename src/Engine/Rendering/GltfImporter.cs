@@ -1,0 +1,129 @@
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using Brutal.GltfApi;
+using Brutal.Numerics;
+using Phonolite.Core;
+
+namespace Phonolite.Rendering;
+
+/// <summary>
+/// Reads .glb and .gltf files into a ModelSource. The way to a value in the file is: primitive, accessor (what the
+/// data is), buffer view (where it is), bytes.
+/// </summary>
+internal static class GltfImporter
+{
+    /// <param name="path">Inside the assets folder, e.g. "models/box.glb".</param>
+    public static ModelSource Import(string path)
+    {
+        var fullPath = Path.Combine(AppContext.BaseDirectory, "assets", path);
+
+        using var loader = new GltfLoader(fullPath);
+        var gltf = loader.GltfJson;
+        var source = new ModelSource();
+
+        // Lists that aren't in the file are null, not empty.
+        foreach (var mesh in gltf.Meshes ?? [])
+        {
+            foreach (var primitive in mesh.Primitives)
+            {
+                if (primitive.Mode != MeshPrimitive.ModeEnum.Triangles)
+                {
+                    Log.Core.Warning($"Model '{path}': skipped a part made of {primitive.Mode}");
+                    continue;
+                }
+                source.Meshes.Add(ReadPrimitive(loader, primitive, path));
+            }
+        }
+
+        Log.Core.Trace($"Read model '{path}' ({source.Meshes.Count} parts, {gltf.Materials?.Length ?? 0} materials, " +
+                       $"{gltf.Textures?.Length ?? 0} textures)");
+        return source;
+    }
+
+    private static MeshSource ReadPrimitive(GltfLoader loader, MeshPrimitive primitive, string path)
+    {
+        var attributes = primitive.Attributes;   // from a name to the index of an accessor
+        var positions = ReadVectors<float3>(loader, attributes["POSITION"], Accessor.TypeEnum.Vec3);
+
+        // The others are optional in glTF, so these can be null.
+        var normals = attributes.TryGetValue("NORMAL", out int normalAccessor)
+            ? ReadVectors<float3>(loader, normalAccessor, Accessor.TypeEnum.Vec3) : null;
+        var uvs = attributes.TryGetValue("TEXCOORD_0", out int uvAccessor)
+            ? ReadVectors<float2>(loader, uvAccessor, Accessor.TypeEnum.Vec2) : null;
+
+        if (normals is null)
+            Log.Core.Warning($"Model '{path}': a part has no normals, so its light will be wrong. Export it with normals.");
+
+        var up = new float3(0f, 1f, 0f);
+        var white = new float3(1f, 1f, 1f);
+        var vertices = new Vertex[positions.Length];
+        for (int i = 0; i < vertices.Length; i++)
+            vertices[i] = new Vertex(positions[i], normals?[i] ?? up, white, uvs?[i] ?? float2.Zero);
+
+        return new MeshSource
+        {
+            Vertices = vertices,
+            Indices = primitive.Indices is { } indexAccessor
+                ? ReadIndices(loader, indexAccessor)
+                : CountUp(vertices.Length),   // no index list: the vertices are already in triangle order
+        };
+    }
+
+    /// <summary>Reads an accessor of float2 or float3 values.</summary>
+    private static T[] ReadVectors<T>(GltfLoader loader, int accessorIndex, Accessor.TypeEnum type) where T : unmanaged
+    {
+        var accessor = loader.GltfJson.Accessors[accessorIndex];
+        if (accessor.ComponentType != Accessor.ComponentTypeEnum.Float || accessor.Type != type)
+            throw new NotSupportedException($"Expected {type} of Float, but the file has {accessor.Type} of {accessor.ComponentType}");
+
+        var bytes = GetBytes(loader, accessor, out int? byteStride);
+
+        // The distance from one value to the next. Often just the size of a value, but position, normal and UV can also
+        // take turns in one buffer view, and then it's the size of the whole group.
+        int stride = byteStride ?? Unsafe.SizeOf<T>();
+
+        var values = new T[accessor.Count];
+        for (int i = 0; i < values.Length; i++)
+            values[i] = MemoryMarshal.Read<T>(bytes[(i * stride)..]);
+        return values;
+    }
+
+    /// <summary>Reads an index list. Files use the smallest type that fits; the renderer always uses uint.</summary>
+    private static uint[] ReadIndices(GltfLoader loader, int accessorIndex)
+    {
+        var accessor = loader.GltfJson.Accessors[accessorIndex];
+        var bytes = GetBytes(loader, accessor, out _);   // indices are always packed tightly
+
+        var indices = new uint[accessor.Count];
+        for (int i = 0; i < indices.Length; i++)
+        {
+            indices[i] = accessor.ComponentType switch
+            {
+                Accessor.ComponentTypeEnum.UnsignedByte => bytes[i],
+                Accessor.ComponentTypeEnum.UnsignedShort => MemoryMarshal.Read<ushort>(bytes[(i * sizeof(ushort))..]),
+                Accessor.ComponentTypeEnum.UnsignedInt => MemoryMarshal.Read<uint>(bytes[(i * sizeof(uint))..]),
+                _ => throw new NotSupportedException($"Indices can't be {accessor.ComponentType}"),
+            };
+        }
+        return indices;
+    }
+
+    /// <summary>The bytes from the accessor's first value to the end of its buffer view.</summary>
+    private static ReadOnlySpan<byte> GetBytes(GltfLoader loader, Accessor accessor, out int? byteStride)
+    {
+        // Not BRUTAL's GetAccessorBufferSpan: it throws when attributes take turns in one buffer view.
+        if (accessor.BufferView is not { } viewIndex || accessor.Sparse is not null)
+            throw new NotSupportedException("Sparse or compressed glTF data isn't supported. Export without compression.");
+
+        byteStride = loader.GltfJson.BufferViews[viewIndex].ByteStride;
+        return loader.GetBufferView(viewIndex)[accessor.ByteOffset..];
+    }
+
+    private static uint[] CountUp(int count)
+    {
+        var indices = new uint[count];
+        for (int i = 0; i < count; i++)
+            indices[i] = (uint)i;
+        return indices;
+    }
+}
