@@ -59,6 +59,22 @@ struct VSOutput
     float2 uv       : UV;
 };
 
+// Turns a normal from the mesh's space to world space. Multiplying by the model matrix would squash the normal along
+// with the shape, but on a flattened shape it has to point more upwards, not less. A normal only has to stay at a right
+// angle to the surface, and that's what a cross product gives. The length isn't 1 afterwards: lit.slang fixes that.
+// (This is the inverse transpose of the matrix, times a number.)
+float3 transformNormal(float3x3 model, float3 normal)
+{
+    float3x3 normalMatrix = float3x3(
+        cross(model[1], model[2]),
+        cross(model[2], model[0]),
+        cross(model[0], model[1]));
+
+    // Negative when the matrix mirrors the shape (e.g. a scale of -1). The normal would point inwards then, so flip it.
+    float mirrored = sign(dot(model[0], normalMatrix[0]));
+    return mul(normalMatrix, normal) * mirrored;
+}
+
 [shader("vertex")]
 VSOutput vertexMain(uint vertexIndex : SV_VertexID)
 {
@@ -68,9 +84,7 @@ VSOutput vertexMain(uint vertexIndex : SV_VertexID)
     float4 worldPosition = mul(pc.model, float4(v.position, 1.0));
     output.position = mul(pc.scene.viewProjection, worldPosition);
     output.worldPosition = worldPosition.xyz;
-    // 0.0, not 1.0: a direction has no position, so only the rotation counts. Correct while objects are scaled
-    // evenly on all axes.
-    output.normal   = mul(pc.model, float4(v.normal, 0.0)).xyz;
+    output.normal   = transformNormal((float3x3)pc.model, v.normal);   // float3x3: a direction has no position
     output.color    = v.color;
     output.uv       = v.uv; 
     

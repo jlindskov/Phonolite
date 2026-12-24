@@ -140,6 +140,8 @@ public sealed class SandboxLayer : Layer
         // The ground is Y = 0 and the shapes are 1 unit tall, so 0.5 stands them on it.
         context.DrawMesh(_grid, float4x4.Identity, _unlitWhite);
         context.DrawMesh(_sphere, float4x4.CreateTranslation(-2f, 0.5f, -2f), _sphereHandle);
+        // Squashed, to test the normals: its top should be evenly lit, like a flat surface.
+        context.DrawMesh(_sphere, float4x4.CreateScale(1.5f, 0.375f, 1.5f) * float4x4.CreateTranslation(-2f, 1.5f, -2f), _sphereHandle);
         context.DrawMesh(_cylinder, float4x4.CreateTranslation(0f, 0.5f, -2f), _cylinderHandle);
 
         // From a file, with its own red material.
