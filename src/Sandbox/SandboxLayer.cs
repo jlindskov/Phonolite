@@ -21,7 +21,7 @@ public sealed class SandboxLayer : Layer
     private float2 _position = new(0f, 0.5f);   // just above the ground
     private float _logTimer;
     private MeshHandle _grid, _cube, _sphere, _cylinder, _plane;
-    private Model _boxModel = null!, _arrowModel = null!;   // set in OnAttach
+    private Model _boxModel = null!, _arrowModel = null!, _coneModel = null!;   // set in OnAttach
     private float cubeSpinSpeed = 1f;
     private MaterialHandle _unlitWhite, _crate, _pixelCrate, _sphereHandle, _cylinderHandle;
 
@@ -57,6 +57,7 @@ public sealed class SandboxLayer : Layer
         _plane = Primitives.CreatePlane(App.Renderer);
         _boxModel = ModelLoader.Load(App.Renderer, "models/BoxInterleaved.glb");
         _arrowModel = ModelLoader.Load(App.Renderer, "models/OrientationTest.glb");
+        _coneModel = ModelLoader.Load(App.Renderer, "models/TrafficCone.glb");
 
         sound = SoundLoader.Load(App.AudioDevice, "voice.wav");
         var crate = TextureLoader.Load(App.Renderer, "crate.png");
@@ -140,12 +141,15 @@ public sealed class SandboxLayer : Layer
         context.DrawMesh(_grid, float4x4.Identity, _unlitWhite);
         context.DrawMesh(_sphere, float4x4.CreateTranslation(-2f, 0.5f, -2f), _sphereHandle);
         context.DrawMesh(_cylinder, float4x4.CreateTranslation(0f, 0.5f, -2f), _cylinderHandle);
+
         // From a file, with its own red material.
-        DrawModel(context, _boxModel, float4x4.CreateTranslation(-4f, 0.5f, -2f));
+        context.DrawModel(_boxModel, float4x4.CreateTranslation(-4f, 0.5f, -2f));
         // Tests the node tree: every arrow should point at a small block at the edge of its side. It's about 10 units wide.
-        DrawModel(context, _arrowModel, float4x4.CreateScale(0.15f)
-                                        * float4x4.CreateRotationY((float)Time.TotalTime * 0.3f)
-                                        * float4x4.CreateTranslation(3f, 1f, 1f));
+        context.DrawModel(_arrowModel, float4x4.CreateScale(0.15f)
+                                       * float4x4.CreateRotationY((float)Time.TotalTime * 0.3f)
+                                       * float4x4.CreateTranslation(3f, 1f, 1f));
+        // Tests textures from inside the file. The cones lie down until their parent node's rotation stands them up.
+        context.DrawModel(_coneModel, float4x4.CreateScale(1.5f) * float4x4.CreateTranslation(-0.5f, 0.02f, 1.5f));
 
         // No material on purpose: this is what a forgotten one looks like.
         context.DrawMesh(_plane, float4x4.CreateTranslation(4f, 0.01f, -2f));   // lifted so it doesn't flicker against the grid
@@ -161,13 +165,6 @@ public sealed class SandboxLayer : Layer
                 context.DrawMesh(_sphere,
                     float4x4.CreateTranslation((column - (GridColumns - 1) / 2f) * 1.2f, 2f + row * 1.2f, -7f),
                     _gridMaterials[row * GridColumns + column]);
-    }
-
-    private static void DrawModel(IRenderContext context, Model model, float4x4 modelMatrix)
-    {
-        // First the part's place inside the model, then the model's place in the world.
-        foreach (var part in model.Parts)
-            context.DrawMesh(part.Mesh, part.Transform * modelMatrix, part.Material);
     }
 
     // Runs every frame: there are no panel objects to keep, you just describe what the panel looks like right now.

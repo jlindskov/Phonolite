@@ -11,11 +11,29 @@ internal sealed class ModelSource
     /// <summary>The shapes. Each is here once, however many parts use it.</summary>
     public List<MeshSource> Meshes { get; } = [];
 
-    public List<Material> Materials { get; } = [];
+    /// <summary>The pictures. Each is here once, however many materials use it.</summary>
+    public List<TextureSource> Textures { get; } = [];
+
+    public List<MaterialSource> Materials { get; } = [];
 
     /// <summary>What to draw, and where.</summary>
     public List<PartSource> Parts { get; } = [];
 }
+
+/// <summary>A picture that's still packed as PNG or JPEG.</summary>
+internal sealed class TextureSource
+{
+    public required byte[] Bytes { get; init; }
+
+    /// <summary>Shown in validation messages and RenderDoc.</summary>
+    public required string Name { get; init; }
+
+    public required TextureSpecification Specification { get; init; }
+}
+
+/// <param name="Material">Everything except the texture, which has no handle until it's uploaded.</param>
+/// <param name="BaseTextureIndex">An index into ModelSource.Textures, or null for no texture.</param>
+internal readonly record struct MaterialSource(Material Material, int? BaseTextureIndex);
 
 /// <param name="MeshIndex">An index into ModelSource.Meshes.</param>
 /// <param name="Transform">Places the part inside the model.</param>

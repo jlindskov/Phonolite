@@ -25,8 +25,13 @@ internal static class GltfImporter
         // Lists that aren't in the file are null, not empty.
         var meshes = gltf.Meshes ?? [];
 
+        // Materials can share a texture, so remember which ones have been read: from image and settings to index.
+        var knownTextures = new Dictionary<(int Image, TextureSpecification Spec), int>();
         foreach (var material in gltf.Materials ?? [])
-            source.Materials.Add(ReadMaterial(material));
+        {
+            var baseTexture = ReadTexture(loader, source, knownTextures, material.PbrMetallicRoughness?.BaseColorTexture, path);
+            source.Materials.Add(new MaterialSource(ReadMaterial(material), baseTexture));
+        }
         int defaultMaterial = source.Materials.Count;   // added below, but only if a part needs it
 
         // Then the shapes, each read once. One glTF mesh can become several of ours, so remember which ones it became.
@@ -46,7 +51,7 @@ internal static class GltfImporter
 
                 // A part without a material gets glTF's default one, which is a material with nothing filled in.
                 if (primitive.Material is null && source.Materials.Count == defaultMaterial)
-                    source.Materials.Add(ReadMaterial(new GltfMaterial()));
+                    source.Materials.Add(new MaterialSource(ReadMaterial(new GltfMaterial()), null));
             }
         }
 
@@ -61,7 +66,7 @@ internal static class GltfImporter
             Log.Core.Warning($"Model '{path}': there's nothing to draw in its scene");
 
         Log.Core.Trace($"Read model '{path}' ({source.Parts.Count} parts, {source.Meshes.Count} meshes, " +
-                       $"{source.Materials.Count} materials, {gltf.Textures?.Length ?? 0} textures)");
+                       $"{source.Materials.Count} materials, {source.Textures.Count} textures)");
         return source;
     }
 
@@ -99,6 +104,10 @@ internal static class GltfImporter
     /// <summary>Turns a glTF material into ours.</summary>
     private static Material ReadMaterial(GltfMaterial gltfMaterial)
     {
+        // Works like a tag: the entry is empty, and having it means unlit. Most materials have no extensions at all.
+        bool isUnlit = gltfMaterial.Extensions?.ContainsKey("KHR_materials_unlit") ?? false;
+        MaterialShader shader = isUnlit ? MaterialShader.Unlit : MaterialShader.Lit;
+
         // A file can leave this block out. A new one holds glTF's defaults: white, metallic 1, roughness 1.
         var pbr = gltfMaterial.PbrMetallicRoughness ?? new MaterialPbrMetallicRoughness();
         return new Material()
@@ -106,8 +115,72 @@ internal static class GltfImporter
             BaseColor = pbr.BaseColorFactor,
             Metallic = pbr.MetallicFactor,
             Roughness = pbr.RoughnessFactor,
+            Shader = shader,
         };
     }
+
+    /// <summary>
+    /// Adds the texture to the source, unless it's already there. Returns its index, or null for no texture. A glTF
+    /// texture is an image (the picture) plus a sampler (how to read it).
+    /// </summary>
+    private static int? ReadTexture(GltfLoader loader, ModelSource source,
+        Dictionary<(int Image, TextureSpecification Spec), int> knownTextures, TextureInfo? info, string path)
+    {
+        if (info is null)
+            return null;
+
+        var gltf = loader.GltfJson;
+        var texture = gltf.Textures[info.Index];
+        if (texture.Source is not { } imageIndex)
+        {
+            Log.Core.Warning($"Model '{path}': skipped a texture that isn't a PNG or JPEG");
+            return null;
+        }
+        if (info.TexCoord != 0)
+            Log.Core.Warning($"Model '{path}': a texture uses UV set {info.TexCoord}, but only set 0 is read");
+
+        var spec = ReadSampler(texture.Sampler is { } samplerIndex ? gltf.Samplers[samplerIndex] : new Sampler());
+        if (knownTextures.TryGetValue((imageIndex, spec), out int known))
+            return known;
+
+        int index = source.Textures.Count;
+        source.Textures.Add(new TextureSource
+        {
+            Bytes = ReadImage(loader, gltf.Images[imageIndex]),
+            Name = $"{path} image {imageIndex}",
+            Specification = spec,
+        });
+        knownTextures.Add((imageIndex, spec), index);
+        return index;
+    }
+
+    /// <summary>The image's PNG or JPEG bytes, from any of the three places glTF can keep them.</summary>
+    private static byte[] ReadImage(GltfLoader loader, Image image)
+    {
+        // Inside the .glb. Copied, because the loader's own memory is gone when the import is done.
+        if (image.BufferView is { } viewIndex)
+            return loader.GetBufferView(viewIndex).ToArray();
+
+        // Written as text inside the .gltf.
+        if (image.IsEmbedded())
+            return image.OpenEmbeddedImage(out _);
+
+        // A file next to the .gltf. Special characters in its name are escaped, e.g. a space is %20.
+        var folder = Path.GetDirectoryName(loader.FilePath) ?? "";
+        return File.ReadAllBytes(Path.Combine(folder, Uri.UnescapeDataString(image.Uri)));
+    }
+
+    private static TextureSpecification ReadSampler(Sampler sampler) => new()
+    {
+        // glTF has a filter for up close and one for far away, and a wrap mode per direction. We have one of each.
+        Filter = sampler.MagFilter == Sampler.MagFilterEnum.Nearest ? TextureFilter.Nearest : TextureFilter.Linear,
+        WrapMode = sampler.WrapS switch
+        {
+            Sampler.WrapSEnum.ClampToEdge => TextureWrapMode.Clamp,
+            Sampler.WrapSEnum.MirroredRepeat => TextureWrapMode.Mirror,
+            _ => TextureWrapMode.Repeat,
+        },
+    };
 
     private static MeshSource ReadPrimitive(GltfLoader loader, MeshPrimitive primitive, string path, int materialIndex)
     {
