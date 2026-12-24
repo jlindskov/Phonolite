@@ -11,6 +11,9 @@ internal sealed class FrameData : IDisposable
     /// <summary>This frame's SceneData. Mapped, so the CPU writes straight into it. One per frame in flight, because
     /// the GPU may still be reading the previous frame's.</summary>
     public VulkanBuffer SceneBuffer { get; }
+
+    /// <summary>This frame's copy of the MaterialTable, with room for every material. Mapped, like SceneBuffer.</summary>
+    public VulkanBuffer MaterialBuffer { get; }
     public VkCommandPool CommandPool { get; }
     public CommandBuffer CommandBuffer { get; }
     public VkFence InFlight { get; }
@@ -48,6 +51,11 @@ internal sealed class FrameData : IDisposable
             VkBufferUsageFlags.StorageBufferBit | VkBufferUsageFlags.ShaderDeviceAddressBit,
             VmaAllocationCreateFlags.HostAccessSequentialWriteBit | VmaAllocationCreateFlags.MappedBit, 
             $"Frame {index} scene buffer");
+
+        MaterialBuffer = new VulkanBuffer(_context, (ulong)(MaterialTable.MaxMaterials * Unsafe.SizeOf<MaterialData>()),
+            VkBufferUsageFlags.StorageBufferBit | VkBufferUsageFlags.ShaderDeviceAddressBit,
+            VmaAllocationCreateFlags.HostAccessSequentialWriteBit | VmaAllocationCreateFlags.MappedBit,
+            $"Frame {index} material buffer");
     }
     
     
@@ -56,6 +64,7 @@ internal sealed class FrameData : IDisposable
         if (!_disposed)
         {
             SceneBuffer.Dispose();
+            MaterialBuffer.Dispose();
             _context.Device.DestroyFence(InFlight, null);
             _context.Device.DestroySemaphore(ImageAvailable, null);
             _context.Device.DestroyCommandPool(CommandPool, null);   // also frees the command buffers allocated from it

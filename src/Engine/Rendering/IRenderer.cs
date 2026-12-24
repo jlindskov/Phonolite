@@ -38,4 +38,11 @@ public interface IRenderer : IDisposable
     /// <param name="name">Shown in validation messages and RenderDoc.</param>
     /// <param name="spec">Filter and wrap mode. Leave it out for Linear and Repeat.</param>
     TextureHandle CreateTexture(ReadOnlySpan<byte> pixels, int width, int height, string name, TextureSpecification spec = default);
+
+    /// <summary>Copies the material into the renderer and returns its handle. The renderer owns it until shutdown.</summary>
+    MaterialHandle CreateMaterial(Material material);
+
+    /// <summary>Copies the material's current values again. Cheap enough to call every frame. Draws from this frame and
+    /// later use the new values.</summary>
+    void UpdateMaterial(MaterialHandle handle, Material material);
 }

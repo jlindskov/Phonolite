@@ -8,10 +8,12 @@ namespace Phonolite.Rendering.Vulkan;
 
 /// <summary>
 /// The Vulkan IRenderContext. One instance, reused every frame: VulkanRenderer calls Begin with the frame's
-/// command buffer before the layers render and End after. Borrows the pipeline, textures and mesh list; owns nothing.
+/// command buffer before the layers render and End after. Borrows the pipeline, textures, mesh list and
+/// materials; owns nothing.
 /// </summary>
 internal sealed class VulkanRenderContext(
-    VulkanPipeline pipeline, VulkanBindlessTextures textures, IReadOnlyList<VulkanMesh> meshes) : IRenderContext
+    VulkanPipeline pipeline, VulkanBindlessTextures textures, IReadOnlyList<VulkanMesh> meshes,
+    MaterialTable materials) : IRenderContext
 {
     private CommandBuffer _commandBuffer;
     private bool _recording;
@@ -35,6 +37,10 @@ internal sealed class VulkanRenderContext(
     public void End()
     {
         Debug.Assert(_recording, "End without Begin");
+
+        // Last, so materials created or changed anywhere in this frame are included. The GPU only starts reading once
+        // the frame is submitted, right after this.
+        _frameData.MaterialBuffer.Write(materials.GetData());
         _recording = false;
     }
     
@@ -59,18 +65,26 @@ internal sealed class VulkanRenderContext(
         }]);
     }
     
-    public void DrawMesh(MeshHandle mesh, float4x4 model, TextureHandle texture = default)
+    public void DrawMesh(MeshHandle mesh, float4x4 model, MaterialHandle material = default)
     {
         Debug.Assert(_recording, "DrawMesh called outside OnRender");
         Debug.Assert(_sceneStarted, "DrawMesh called before BeginScene");
         Debug.Assert(mesh.IsValid, "DrawMesh with a default MeshHandle");
+        Debug.Assert(materials.Contains(material), "DrawMesh with an unknown MaterialHandle");
 
         var m = meshes[mesh.Id - 1];   // Ids are 1-based, see MeshHandle
         _commandBuffer.BindPipeline(VkPipelineBindPoint.Graphics, pipeline.Handle);
         _commandBuffer.PushConstants(pipeline.Layout,
             VkShaderStageFlags.VertexBit | VkShaderStageFlags.FragmentBit,   // must match the pipeline's range
             ByteSize.Zero,
-            new MeshPushConstants { Vertices = m.VertexBuffer.Address.Value, Scene = _frameData.SceneBuffer.Address.Value ,Model = model, TextureIndex = texture.Id});
+            new MeshPushConstants
+            {
+                Vertices = m.VertexBuffer.Address.Value,
+                Scene = _frameData.SceneBuffer.Address.Value,
+                Materials = _frameData.MaterialBuffer.Address.Value,
+                Model = model,
+                MaterialIndex = material.Id,
+            });
         _commandBuffer.BindIndexBuffer(m.IndexBuffer.Handle, default, VkIndexType.UInt32);
         _commandBuffer.DrawIndexed(m.IndexCount, 1, 0, 0, 0);
     }

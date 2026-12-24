@@ -12,6 +12,6 @@ public interface IRenderContext
     void BeginScene(Camera camera, DirectionalLight directionalLight);
 
     /// <summary>Draws a mesh made with IRenderer.CreateMesh, placed in the world by <paramref name="model"/>.
-    /// Without a texture it gets the default checkerboard.</summary>
-    void DrawMesh(MeshHandle mesh, float4x4 model, TextureHandle texture = default);
+    /// Without a material it gets the default one, which shows the checkerboard.</summary>
+    void DrawMesh(MeshHandle mesh, float4x4 model, MaterialHandle material = default);
 }

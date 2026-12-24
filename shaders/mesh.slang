@@ -22,14 +22,24 @@ struct SceneData
     float3   ambient;          // offset 100, light that reaches every surface
 };
 
+// How a surface looks. Must match MaterialData in C#: 28 bytes.
+struct Material
+{
+    float4 baseColor;      // offset 0
+    float  metallic;       // offset 16, not used yet
+    float  roughness;      // offset 20, not used yet
+    int    textureIndex;   // offset 24: slot in textures[]
+};
+
 // Different for every draw. Must match MeshPushConstants in C#: a GPU pointer is a ulong (VkDeviceAddress) there.
-// The C# struct is 88 bytes.
+// The C# struct is 96 bytes.
 struct PushConstants
 {
     Vertex*    vertices;       // offset 0
     SceneData* scene;          // offset 8
-    float4x4   model;          // offset 16: places the mesh in the world
-    int        textureIndex;   // offset 80: slot in textures[]
+    Material*  materials;      // offset 16: every material there is
+    float4x4   model;          // offset 24: places the mesh in the world
+    int        materialIndex;  // offset 88: which one this draw uses
 };
 
 // Every texture there is: VulkanBindlessTextures' array. A texture's slot number is its index here.
@@ -65,6 +75,9 @@ VSOutput vertexMain(uint vertexIndex : SV_VertexID)
 [shader("fragment")]
 float4 fragmentMain(VSOutput input) : SV_Target
 {
+    Material material = pc.materials[pc.materialIndex];
+    float3 baseColor = material.baseColor.rgb * textures[material.textureIndex].Sample(input.uv).rgb * input.color;
+
     // Blending between vertices makes normals slightly too short, so make the length 1 again.
     float3 normal = normalize(input.normal);
     float3 toLight = -pc.scene.lightDirection;
@@ -73,10 +86,10 @@ float4 fragmentMain(VSOutput input) : SV_Target
     float facing = saturate(dot(normal, toLight));
     float3 light = pc.scene.ambient + pc.scene.lightColor * facing;
 
-    return float4(input.color * light, 1.0);
+    return float4(baseColor * light, 1.0);
 
     // Other views, for debugging:
     //return float4(normal * 0.5 + 0.5, 1.0);
     //return float4(input.uv, 0.0, 1.0);
-    //return textures[pc.textureIndex].Sample(input.uv);
+    //return float4(baseColor, 1.0);
 }

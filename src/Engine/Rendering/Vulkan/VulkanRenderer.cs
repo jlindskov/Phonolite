@@ -22,6 +22,8 @@ internal sealed class VulkanRenderer : IRenderer, IImGuiRenderer
     private readonly VulkanSwapchain _swapchain;
     private readonly VulkanBindlessTextures _bindlessTextures;
     private readonly VulkanTexture _defaultTexture;   // slot 0
+    private readonly VulkanTexture _whiteTexture;     // slot 1, TextureHandle.White
+    private readonly MaterialTable _materials = new();
     private readonly VulkanPipeline _pipeline;
     private readonly VulkanRenderContext _renderContext;
     private readonly VulkanUploader _uploader;
@@ -61,7 +63,7 @@ internal sealed class VulkanRenderer : IRenderer, IImGuiRenderer
         _bindlessTextures = new VulkanBindlessTextures(_context);
         _pipeline = new VulkanPipeline(_context, _swapchain.Format, "mesh", Unsafe.SizeOf<MeshPushConstants>(),
             _bindlessTextures.Layout);
-        _renderContext = new VulkanRenderContext(_pipeline, _bindlessTextures, _meshes);
+        _renderContext = new VulkanRenderContext(_pipeline, _bindlessTextures, _meshes, _materials);
 
         _uploader = new VulkanUploader(_context);
         
@@ -71,6 +73,13 @@ internal sealed class VulkanRenderer : IRenderer, IImGuiRenderer
         
         int slot = _bindlessTextures.Register(_defaultTexture);
         Debug.Assert(slot == 0, "The default texture must be in slot 0");
+
+        _whiteTexture = _uploader.UploadTexture([255, 255, 255, 255], 1, 1, "White texture");
+        slot = _bindlessTextures.Register(_whiteTexture);
+        Debug.Assert(slot == TextureHandle.White.Id, "The white texture must be in TextureHandle.White's slot");
+
+        // Added first, so it gets Id 0: what a draw uses when it has no material of its own.
+        _materials.Add(new Material { BaseTexture = default });
     }
 
     public string DeviceName => _context.DeviceName;
@@ -271,6 +280,10 @@ internal sealed class VulkanRenderer : IRenderer, IImGuiRenderer
         return new TextureHandle(id);
     }
 
+    public MaterialHandle CreateMaterial(Material material) => _materials.Add(material);
+
+    public void UpdateMaterial(MaterialHandle handle, Material material) => _materials.Update(handle, material);
+
     public void Dispose()
     {
         if (_disposed)
@@ -285,6 +298,7 @@ internal sealed class VulkanRenderer : IRenderer, IImGuiRenderer
         foreach (var texture in _textures)
             texture.Dispose();
         _defaultTexture.Dispose();
+        _whiteTexture.Dispose();
 
         _pipeline.Dispose();
         _bindlessTextures.Dispose();

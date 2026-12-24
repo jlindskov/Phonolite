@@ -22,7 +22,11 @@ public sealed class SandboxLayer : Layer
     private float _logTimer;
     private MeshHandle _grid, _cube, _sphere, _cylinder, _plane;
     private float cubeSpinSpeed = 1f;
-    private TextureHandle _cubeTexture, _pixelTexture;
+    private MaterialHandle _white, _crate, _pixelCrate, _sphereHandle, _cylinderHandle;
+
+    // Kept, unlike the others, so the Materials panel can change them.
+    private readonly Material _sphereMaterial = new() { BaseColor = new float4(0.8f, 0.1f, 0.1f, 1f) };
+    private readonly Material _cylinderMaterial = new() { BaseColor = new float4(0.1f, 0.3f, 0.8f, 1f) };
 
     private readonly DirectionalLight _sun = new();
     
@@ -48,8 +52,14 @@ public sealed class SandboxLayer : Layer
         _plane = Primitives.CreatePlane(App.Renderer);
 
         sound = SoundLoader.Load(App.AudioDevice, "voice.wav");
-        _cubeTexture = TextureLoader.Load(App.Renderer, "crate.png");
-        _pixelTexture = TextureLoader.Load(App.Renderer, "crate.png", new TextureSpecification { Filter = TextureFilter.Nearest });
+        var crate = TextureLoader.Load(App.Renderer, "crate.png");
+        var pixelCrate = TextureLoader.Load(App.Renderer, "crate.png", new TextureSpecification { Filter = TextureFilter.Nearest });
+
+        _white = App.Renderer.CreateMaterial(new Material());
+        _crate = App.Renderer.CreateMaterial(new Material { BaseTexture = crate });
+        _pixelCrate = App.Renderer.CreateMaterial(new Material { BaseTexture = pixelCrate });
+        _sphereHandle = App.Renderer.CreateMaterial(_sphereMaterial);
+        _cylinderHandle = App.Renderer.CreateMaterial(_cylinderMaterial);
         Log.App.Info($"{Name} attached. WASD move, F or hold right mouse to fly the camera (WASD, E/Q, Shift), Space play sound, P pause, Esc quit");
     }
     public override void OnDetach() => Log.App.Info($"{Name} detached");
@@ -109,16 +119,17 @@ public sealed class SandboxLayer : Layer
         context.BeginScene(_camera, _sun);
 
         // The ground is Y = 0 and the shapes are 1 unit tall, so 0.5 stands them on it.
-        context.DrawMesh(_grid, float4x4.Identity);
-        context.DrawMesh(_sphere, float4x4.CreateTranslation(-2f, 0.5f, -2f));
-        context.DrawMesh(_cylinder, float4x4.CreateTranslation(0f, 0.5f, -2f));
+        context.DrawMesh(_grid, float4x4.Identity, _white);
+        context.DrawMesh(_sphere, float4x4.CreateTranslation(-2f, 0.5f, -2f), _sphereHandle);
+        context.DrawMesh(_cylinder, float4x4.CreateTranslation(0f, 0.5f, -2f), _cylinderHandle);
+        // No material on purpose: this is what a forgotten one looks like.
         context.DrawMesh(_plane, float4x4.CreateTranslation(4f, 0.01f, -2f));   // lifted so it doesn't flicker against the grid
 
         // One mesh, drawn many times: only the matrix differs. The first one spins (and stops while paused).
-        context.DrawMesh(_cube, float4x4.CreateRotationY((float)Time.TotalTime * cubeSpinSpeed) * float4x4.CreateTranslation(2f, 0.5f, -2f), _cubeTexture);
+        context.DrawMesh(_cube, float4x4.CreateRotationY((float)Time.TotalTime * cubeSpinSpeed) * float4x4.CreateTranslation(2f, 0.5f, -2f), _crate);
         // The leftmost one has hard pixels (Nearest); fly up close to see the difference.
         for (int i = 0; i < 5; i++)
-            context.DrawMesh(_cube, float4x4.CreateTranslation(i * 2f - 4f, 0.5f, -5f), i == 0 ? _pixelTexture : _cubeTexture);
+            context.DrawMesh(_cube, float4x4.CreateTranslation(i * 2f - 4f, 0.5f, -5f), i == 0 ? _pixelCrate : _crate);
     }
 
     // Runs every frame: there are no panel objects to keep, you just describe what the panel looks like right now.
@@ -150,6 +161,12 @@ public sealed class SandboxLayer : Layer
             ImGui.ColorEdit3("Colour"u8, ref _sun.Color);
             ImGui.SliderFloat("Intensity"u8, ref _sun.Intensity, 0f, 5f);
             ImGui.ColorEdit3("Ambient"u8, ref _sun.Ambient);
+
+            ImGui.SeparatorText("Materials"u8);
+            if (ImGui.ColorEdit4("Sphere"u8, ref _sphereMaterial.BaseColor))
+                App.Renderer.UpdateMaterial(_sphereHandle, _sphereMaterial);
+            if (ImGui.ColorEdit4("Cylinder"u8, ref _cylinderMaterial.BaseColor))
+                App.Renderer.UpdateMaterial(_cylinderHandle, _cylinderMaterial);
 
             DrawSoundPanel();
 
