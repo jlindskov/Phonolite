@@ -12,12 +12,21 @@ struct Vertex
     float2 uv; 
 };
 
-// Must match MeshPushConstants in C#: a GPU pointer is a ulong (VkDeviceAddress) there. The C# struct is 80 bytes.
+// The same for every draw in a frame. Must match SceneData in C#.
+struct SceneData
+{
+    float4x4 viewProjection;   // offset 0
+    float3   cameraPosition;   // offset 64, in world space
+};
+
+// Different for every draw. Must match MeshPushConstants in C#: a GPU pointer is a ulong (VkDeviceAddress) there.
+// The C# struct is 88 bytes.
 struct PushConstants
 {
-    Vertex*  vertices;   // offset 0
-    float4x4 mvp;        // offset 8: model * view * projection
-    int      textureIndex;   // offset 72: slot in textures[]
+    Vertex*    vertices;       // offset 0
+    SceneData* scene;          // offset 8
+    float4x4   model;          // offset 16: places the mesh in the world
+    int        textureIndex;   // offset 80: slot in textures[]
 };
 
 // Every texture there is: VulkanBindlessTextures' array. A texture's slot number is its index here.
@@ -39,7 +48,8 @@ VSOutput vertexMain(uint vertexIndex : SV_VertexID)
     Vertex v = pc.vertices[vertexIndex];
 
     VSOutput output;
-    output.position = mul(pc.mvp, float4(v.position, 1.0));
+    float4 worldPosition = mul(pc.model, float4(v.position, 1.0));
+    output.position = mul(pc.scene.viewProjection, worldPosition);
     output.normal      = v.normal; 
     output.color    = v.color;
     output.uv       = v.uv; 

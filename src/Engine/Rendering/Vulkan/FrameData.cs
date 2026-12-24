@@ -1,11 +1,16 @@
-﻿using Brutal.VulkanApi;
+﻿using System.Runtime.CompilerServices;
+using Brutal.VulkanApi;
 using Brutal.VulkanApi.Abstractions;
+using Brutal.VulkanApi.Vma;
 
 namespace Phonolite.Rendering.Vulkan;
 
 internal sealed class FrameData : IDisposable
 {
 
+    /// <summary>This frame's SceneData. Mapped, so the CPU writes straight into it. One per frame in flight, because
+    /// the GPU may still be reading the previous frame's.</summary>
+    public VulkanBuffer SceneBuffer { get; }
     public VkCommandPool CommandPool { get; }
     public CommandBuffer CommandBuffer { get; }
     public VkFence InFlight { get; }
@@ -38,6 +43,11 @@ internal sealed class FrameData : IDisposable
         
         InFlight = _context.Device.CreateFence(VkFenceCreateFlags.SignaledBit, null);
         _context.Device.SetDebugName(InFlight, $"Frame {index} in flight");
+
+        SceneBuffer = new VulkanBuffer(_context, (ulong)Unsafe.SizeOf<SceneData>(),
+            VkBufferUsageFlags.StorageBufferBit | VkBufferUsageFlags.ShaderDeviceAddressBit,
+            VmaAllocationCreateFlags.HostAccessSequentialWriteBit | VmaAllocationCreateFlags.MappedBit, 
+            $"Frame {index} scene buffer");
     }
     
     
@@ -45,6 +55,7 @@ internal sealed class FrameData : IDisposable
     {
         if (!_disposed)
         {
+            SceneBuffer.Dispose();
             _context.Device.DestroyFence(InFlight, null);
             _context.Device.DestroySemaphore(ImageAvailable, null);
             _context.Device.DestroyCommandPool(CommandPool, null);   // also frees the command buffers allocated from it

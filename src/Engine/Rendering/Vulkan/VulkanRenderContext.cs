@@ -15,35 +15,19 @@ internal sealed class VulkanRenderContext(
 {
     private CommandBuffer _commandBuffer;
     private bool _recording;
-    
+    private bool _sceneStarted;   // BeginScene was called this frame
+    private FrameData _frameData = null!;
     private float _aspect;
-    private float4x4 _viewProjection;
 
-    public void DrawMesh(MeshHandle mesh, float4x4 model, TextureHandle texture = default)
-    {
-        Debug.Assert(_recording, "DrawMesh called outside OnRender");
-        Debug.Assert(mesh.IsValid, "DrawMesh with a default MeshHandle");
-
-        var m = meshes[mesh.Id - 1];   // Ids are 1-based, see MeshHandle
-
-        var mvp = model * _viewProjection; 
-        _commandBuffer.BindPipeline(VkPipelineBindPoint.Graphics, pipeline.Handle);
-        _commandBuffer.PushConstants(pipeline.Layout,
-            VkShaderStageFlags.VertexBit | VkShaderStageFlags.FragmentBit,   // must match the pipeline's range
-            ByteSize.Zero,
-            new MeshPushConstants { Vertices = m.VertexBuffer.Address.Value, Mvp = mvp, TextureIndex = texture.Id});
-        _commandBuffer.BindIndexBuffer(m.IndexBuffer.Handle, default, VkIndexType.UInt32);
-        _commandBuffer.DrawIndexed(m.IndexCount, 1, 0, 0, 0);
-    }
-
-    public void Begin(CommandBuffer cmd, float aspectRatio)
+    public void Begin(FrameData frameData, float aspectRatio)
     {
         Debug.Assert(!_recording, "Begin called twice");
         Debug.Assert(aspectRatio != 0, "Null Aspect ratio");
-        _commandBuffer = cmd;
+        _commandBuffer = frameData.CommandBuffer;
         _recording = true;
+        _sceneStarted = false;
         _aspect = aspectRatio;
-
+        _frameData = frameData;
         // Once per frame is enough: every draw reads from the same array.
         _commandBuffer.BindDescriptorSets(VkPipelineBindPoint.Graphics, pipeline.Layout, 0, [textures.Set], []);
     }
@@ -54,9 +38,33 @@ internal sealed class VulkanRenderContext(
         _recording = false;
     }
     
-
-    public void SetCamera(Camera camera)
+    public void BeginScene(Camera camera)
     {
-        _viewProjection = camera.GetViewProjection(_aspect);
+        Debug.Assert(_recording, "BeginScene called outside OnRender");
+        // The GPU reads the buffer after the whole frame is recorded, so a second call would also change earlier draws.
+        Debug.Assert(!_sceneStarted, "BeginScene called twice in one frame");
+        _sceneStarted = true;
+
+        _frameData.SceneBuffer.Write<SceneData>([new SceneData()
+        {
+            ViewProjection = camera.GetViewProjection(_aspect),
+            CameraPosition =  camera.Position,
+        }]);
+    }
+    
+    public void DrawMesh(MeshHandle mesh, float4x4 model, TextureHandle texture = default)
+    {
+        Debug.Assert(_recording, "DrawMesh called outside OnRender");
+        Debug.Assert(_sceneStarted, "DrawMesh called before BeginScene");
+        Debug.Assert(mesh.IsValid, "DrawMesh with a default MeshHandle");
+
+        var m = meshes[mesh.Id - 1];   // Ids are 1-based, see MeshHandle
+        _commandBuffer.BindPipeline(VkPipelineBindPoint.Graphics, pipeline.Handle);
+        _commandBuffer.PushConstants(pipeline.Layout,
+            VkShaderStageFlags.VertexBit | VkShaderStageFlags.FragmentBit,   // must match the pipeline's range
+            ByteSize.Zero,
+            new MeshPushConstants { Vertices = m.VertexBuffer.Address.Value, Scene = _frameData.SceneBuffer.Address.Value ,Model = model, TextureIndex = texture.Id});
+        _commandBuffer.BindIndexBuffer(m.IndexBuffer.Handle, default, VkIndexType.UInt32);
+        _commandBuffer.DrawIndexed(m.IndexCount, 1, 0, 0, 0);
     }
 }

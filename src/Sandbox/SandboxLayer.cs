@@ -104,7 +104,7 @@ public sealed class SandboxLayer : Layer
     // The model matrix places the quad in the world (Y up, so W moves it up); the camera decides how it's seen.
     public override void OnRender(IRenderContext context)
     {
-        context.SetCamera(_camera);
+        context.BeginScene(_camera);
 
         // The ground is Y = 0 and the shapes are 1 unit tall, so 0.5 stands them on it.
         context.DrawMesh(_grid, float4x4.Identity);

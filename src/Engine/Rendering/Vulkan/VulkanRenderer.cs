@@ -93,14 +93,14 @@ internal sealed class VulkanRenderer : IRenderer, IImGuiRenderer
             _imGui?.OnSwapchainRecreated();
         }
 
-        var frame = CurrentFrame;
-        _context.Device.WaitForFence(frame.InFlight, -1);
+        var frameData = CurrentFrame;
+        _context.Device.WaitForFence(frameData.InFlight, -1);
 
         VkResult result;
         try
         {
             result = _context.Device.AcquireNextImageKHR(
-                _swapchain.Handle, -1, frame.ImageAvailable, VkFence.NullHandle, out _imageIndex);
+                _swapchain.Handle, -1, frameData.ImageAvailable, VkFence.NullHandle, out _imageIndex);
         }
         catch (VkResultError e) when (e.Result == VkResult.ErrorOutOfDateKHR)
         {
@@ -117,16 +117,16 @@ internal sealed class VulkanRenderer : IRenderer, IImGuiRenderer
             return null;
 
         // Only now that we're sure to submit: the submit is what signals the fence again.
-        _context.Device.ResetFences([frame.InFlight]);
-        frame.CommandBuffer.Reset();
-        frame.CommandBuffer.Begin(VkCommandBufferUsageFlags.OneTimeSubmitBit);
+        _context.Device.ResetFences([frameData.InFlight]);
+        frameData.CommandBuffer.Reset();
+        frameData.CommandBuffer.Begin(VkCommandBufferUsageFlags.OneTimeSubmitBit);
 
-        Barriers.TransitionImage(frame.CommandBuffer, _swapchain.GetImage(_imageIndex), Barriers.Color,
+        Barriers.TransitionImage(frameData.CommandBuffer, _swapchain.GetImage(_imageIndex), Barriers.Color,
             VkImageLayout.Undefined, VkImageLayout.ColorAttachmentOptimal);
         // Undefined each frame: last frame's colours and depth are thrown away, and the clears below rewrite them.
-        Barriers.TransitionImage(frame.CommandBuffer, _swapchain.ColorImage, Barriers.Color,
+        Barriers.TransitionImage(frameData.CommandBuffer, _swapchain.ColorImage, Barriers.Color,
             VkImageLayout.Undefined, VkImageLayout.ColorAttachmentOptimal);
-        Barriers.TransitionImage(frame.CommandBuffer, _swapchain.DepthImage, Barriers.Depth,
+        Barriers.TransitionImage(frameData.CommandBuffer, _swapchain.DepthImage, Barriers.Depth,
             VkImageLayout.Undefined, VkImageLayout.DepthAttachmentOptimal);
 
         // Draw into the MSAA image. EndRendering then averages the samples of each pixel into the swapchain image.
@@ -150,7 +150,7 @@ internal sealed class VulkanRenderer : IRenderer, IImGuiRenderer
             ClearValue = new VkClearDepthStencilValue { Depth = 0.0f },   // 0 = far plane (reversed, see Camera.GetProjection)
         };
 
-        frame.CommandBuffer.BeginRendering(
+        frameData.CommandBuffer.BeginRendering(
             new VkRenderingInfo
             {
                 RenderArea = new VkRect2D(_swapchain.Extent),
@@ -166,11 +166,11 @@ internal sealed class VulkanRenderer : IRenderer, IImGuiRenderer
         var viewport = new VkViewport
             { Y = extent.Height, Width = extent.Width, Height = -(float)extent.Height, MaxDepth = 1 };
 
-        frame.CommandBuffer.SetViewport(0, [viewport]);
-        frame.CommandBuffer.SetScissor(0, [new VkRect2D(extent)]);
+        frameData.CommandBuffer.SetViewport(0, [viewport]);
+        frameData.CommandBuffer.SetScissor(0, [new VkRect2D(extent)]);
 
         float aspect = (float)extent.Width / extent.Height;
-        _renderContext.Begin(frame.CommandBuffer, aspect);
+        _renderContext.Begin(frameData, aspect);
         return _renderContext;
 
     }
@@ -289,7 +289,10 @@ internal sealed class VulkanRenderer : IRenderer, IImGuiRenderer
         _pipeline.Dispose();
         _bindlessTextures.Dispose();
         foreach (var frame in _frames)
+        {
             frame.Dispose();
+        }
+          
         _swapchain.Dispose();
         _uploader.Dispose();
         _context.Dispose();
