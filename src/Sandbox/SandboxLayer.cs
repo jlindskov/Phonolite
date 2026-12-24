@@ -24,6 +24,10 @@ public sealed class SandboxLayer : Layer
     private float cubeSpinSpeed = 1f;
     private MaterialHandle _white, _crate, _pixelCrate, _sphereHandle, _cylinderHandle;
 
+    // Test spheres: smoother to the left, more metallic towards the top.
+    private const int GridColumns = 6, GridRows = 3;
+    private readonly MaterialHandle[] _gridMaterials = new MaterialHandle[GridColumns * GridRows];
+
     // Kept, unlike the others, so the Materials panel can change them.
     private readonly Material _sphereMaterial = new() { BaseColor = new float4(0.8f, 0.1f, 0.1f, 1f) };
     private readonly Material _cylinderMaterial = new() { BaseColor = new float4(0.1f, 0.3f, 0.8f, 1f) };
@@ -60,6 +64,15 @@ public sealed class SandboxLayer : Layer
         _pixelCrate = App.Renderer.CreateMaterial(new Material { BaseTexture = pixelCrate });
         _sphereHandle = App.Renderer.CreateMaterial(_sphereMaterial);
         _cylinderHandle = App.Renderer.CreateMaterial(_cylinderMaterial);
+
+        for (int row = 0; row < GridRows; row++)
+            for (int column = 0; column < GridColumns; column++)
+                _gridMaterials[row * GridColumns + column] = App.Renderer.CreateMaterial(new Material
+                {
+                    BaseColor = new float4(1f, 0.77f, 0.34f, 1f),   // gold
+                    Roughness = (float)column / (GridColumns - 1),
+                    Metallic = (float)row / (GridRows - 1),
+                });
         Log.App.Info($"{Name} attached. WASD move, F or hold right mouse to fly the camera (WASD, E/Q, Shift), Space play sound, P pause, Esc quit");
     }
     public override void OnDetach() => Log.App.Info($"{Name} detached");
@@ -130,6 +143,12 @@ public sealed class SandboxLayer : Layer
         // The leftmost one has hard pixels (Nearest); fly up close to see the difference.
         for (int i = 0; i < 5; i++)
             context.DrawMesh(_cube, float4x4.CreateTranslation(i * 2f - 4f, 0.5f, -5f), i == 0 ? _pixelCrate : _crate);
+
+        for (int row = 0; row < GridRows; row++)
+            for (int column = 0; column < GridColumns; column++)
+                context.DrawMesh(_sphere,
+                    float4x4.CreateTranslation((column - (GridColumns - 1) / 2f) * 1.2f, 2f + row * 1.2f, -7f),
+                    _gridMaterials[row * GridColumns + column]);
     }
 
     // Runs every frame: there are no panel objects to keep, you just describe what the panel looks like right now.
@@ -159,11 +178,14 @@ public sealed class SandboxLayer : Layer
             ImGui.SeparatorText("Light"u8);
             ImGui.SliderFloat3("Direction"u8, ref _sun.Direction, -1f, 1f);
             ImGui.ColorEdit3("Colour"u8, ref _sun.Color);
-            ImGui.SliderFloat("Intensity"u8, ref _sun.Intensity, 0f, 5f);
+            ImGui.SliderFloat("Intensity"u8, ref _sun.Intensity, 0f, 10f);
             ImGui.ColorEdit3("Ambient"u8, ref _sun.Ambient);
 
             ImGui.SeparatorText("Materials"u8);
-            if (ImGui.ColorEdit4("Sphere"u8, ref _sphereMaterial.BaseColor))
+            // | and not ||: || would skip drawing the later sliders while an earlier one is being changed.
+            if (ImGui.ColorEdit4("Sphere"u8, ref _sphereMaterial.BaseColor)
+                | ImGui.SliderFloat("Sphere roughness"u8, ref _sphereMaterial.Roughness, 0f, 1f)
+                | ImGui.SliderFloat("Sphere metallic"u8, ref _sphereMaterial.Metallic, 0f, 1f))
                 App.Renderer.UpdateMaterial(_sphereHandle, _sphereMaterial);
             if (ImGui.ColorEdit4("Cylinder"u8, ref _cylinderMaterial.BaseColor))
                 App.Renderer.UpdateMaterial(_cylinderHandle, _cylinderMaterial);
