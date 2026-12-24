@@ -140,7 +140,7 @@ public sealed class SandboxLayer : Layer
         context.DrawMesh(_grid, float4x4.Identity, _unlitWhite);
         context.DrawMesh(_sphere, float4x4.CreateTranslation(-2f, 0.5f, -2f), _sphereHandle);
         context.DrawMesh(_cylinder, float4x4.CreateTranslation(0f, 0.5f, -2f), _cylinderHandle);
-        // From a file. It should look just like our own cube.
+        // From a file, with its own red material.
         DrawModel(context, _boxModel, float4x4.CreateTranslation(-4f, 0.5f, -2f));
         // Tests the node tree: every arrow should point at a small block at the edge of its side. It's about 10 units wide.
         DrawModel(context, _arrowModel, float4x4.CreateScale(0.15f)
@@ -163,11 +163,11 @@ public sealed class SandboxLayer : Layer
                     _gridMaterials[row * GridColumns + column]);
     }
 
-    private void DrawModel(IRenderContext context, Model model, float4x4 modelMatrix)
+    private static void DrawModel(IRenderContext context, Model model, float4x4 modelMatrix)
     {
         // First the part's place inside the model, then the model's place in the world.
         foreach (var part in model.Parts)
-            context.DrawMesh(part.Mesh, part.Transform * modelMatrix, _sphereHandle);
+            context.DrawMesh(part.Mesh, part.Transform * modelMatrix, part.Material);
     }
 
     // Runs every frame: there are no panel objects to keep, you just describe what the panel looks like right now.

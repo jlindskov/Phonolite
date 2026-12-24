@@ -4,7 +4,7 @@ namespace Phonolite.Rendering;
 
 /// <summary>
 /// A loaded model, from ModelLoader.Load: a list of parts to draw. Load it once and draw it as often as you like. The
-/// renderer owns the meshes, so there's nothing to dispose.
+/// renderer owns the meshes and materials, so there's nothing to dispose.
 /// </summary>
 public sealed class Model
 {
@@ -18,6 +18,7 @@ public sealed class Model
 
 /// <summary>One thing to draw.</summary>
 /// <param name="Mesh">Its shape. Several parts can share one.</param>
+/// <param name="Material">How its surface looks, from the file.</param>
 /// <param name="Transform">Places the part inside the model. To place the model in the world too, draw with
 /// part.Transform * modelMatrix.</param>
-public readonly record struct ModelPart(MeshHandle Mesh, float4x4 Transform);
+public readonly record struct ModelPart(MeshHandle Mesh, MaterialHandle Material, float4x4 Transform);

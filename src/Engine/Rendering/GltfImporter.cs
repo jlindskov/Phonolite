@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using Brutal.GltfApi;
 using Brutal.Numerics;
 using Phonolite.Core;
+using GltfMaterial = Brutal.GltfApi.Material;   // plain "Material" is ours
 
 namespace Phonolite.Rendering;
 
@@ -24,7 +25,11 @@ internal static class GltfImporter
         // Lists that aren't in the file are null, not empty.
         var meshes = gltf.Meshes ?? [];
 
-        // First the shapes, each read once. One glTF mesh can become several of ours, so remember which ones it became.
+        foreach (var material in gltf.Materials ?? [])
+            source.Materials.Add(ReadMaterial(material));
+        int defaultMaterial = source.Materials.Count;   // added below, but only if a part needs it
+
+        // Then the shapes, each read once. One glTF mesh can become several of ours, so remember which ones it became.
         var primitivesOfMesh = new List<int>[meshes.Length];
         for (int i = 0; i < meshes.Length; i++)
         {
@@ -37,11 +42,15 @@ internal static class GltfImporter
                     continue;
                 }
                 primitivesOfMesh[i].Add(source.Meshes.Count);   // the index it's about to get
-                source.Meshes.Add(ReadPrimitive(loader, primitive, path));
+                source.Meshes.Add(ReadPrimitive(loader, primitive, path, primitive.Material ?? defaultMaterial));
+
+                // A part without a material gets glTF's default one, which is a material with nothing filled in.
+                if (primitive.Material is null && source.Materials.Count == defaultMaterial)
+                    source.Materials.Add(ReadMaterial(new GltfMaterial()));
             }
         }
 
-        // Then where they go: the node tree, from the top down. A file can hold several scenes and says which one to show.
+        // Last, where they go: the node tree, from the top down. A file can hold several scenes and says which one to show.
         if (gltf.Scenes is { Length: > 0 } scenes)
         {
             foreach (int root in scenes[gltf.Scene ?? 0].Nodes ?? [])
@@ -51,8 +60,8 @@ internal static class GltfImporter
         if (source.Parts.Count == 0)
             Log.Core.Warning($"Model '{path}': there's nothing to draw in its scene");
 
-        Log.Core.Trace($"Read model '{path}' ({source.Parts.Count} parts, {source.Meshes.Count} meshes, {gltf.Materials?.Length ?? 0} materials, " +
-                       $"{gltf.Textures?.Length ?? 0} textures)");
+        Log.Core.Trace($"Read model '{path}' ({source.Parts.Count} parts, {source.Meshes.Count} meshes, " +
+                       $"{source.Materials.Count} materials, {gltf.Textures?.Length ?? 0} textures)");
         return source;
     }
 
@@ -87,7 +96,20 @@ internal static class GltfImporter
                * float4x4.CreateTranslation(node.Translation);
     }
 
-    private static MeshSource ReadPrimitive(GltfLoader loader, MeshPrimitive primitive, string path)
+    /// <summary>Turns a glTF material into ours.</summary>
+    private static Material ReadMaterial(GltfMaterial gltfMaterial)
+    {
+        // A file can leave this block out. A new one holds glTF's defaults: white, metallic 1, roughness 1.
+        var pbr = gltfMaterial.PbrMetallicRoughness ?? new MaterialPbrMetallicRoughness();
+        return new Material()
+        {
+            BaseColor = pbr.BaseColorFactor,
+            Metallic = pbr.MetallicFactor,
+            Roughness = pbr.RoughnessFactor,
+        };
+    }
+
+    private static MeshSource ReadPrimitive(GltfLoader loader, MeshPrimitive primitive, string path, int materialIndex)
     {
         var attributes = primitive.Attributes;   // from a name to the index of an accessor
         var positions = ReadVectors<float3>(loader, attributes["POSITION"], Accessor.TypeEnum.Vec3);
@@ -109,6 +131,7 @@ internal static class GltfImporter
 
         return new MeshSource
         {
+            MaterialIndex = materialIndex,
             Vertices = vertices,
             Indices = primitive.Indices is { } indexAccessor
                 ? ReadIndices(loader, indexAccessor)

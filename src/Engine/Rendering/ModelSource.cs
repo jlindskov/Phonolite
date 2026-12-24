@@ -11,6 +11,8 @@ internal sealed class ModelSource
     /// <summary>The shapes. Each is here once, however many parts use it.</summary>
     public List<MeshSource> Meshes { get; } = [];
 
+    public List<Material> Materials { get; } = [];
+
     /// <summary>What to draw, and where.</summary>
     public List<PartSource> Parts { get; } = [];
 }
@@ -22,6 +24,9 @@ internal readonly record struct PartSource(int MeshIndex, float4x4 Transform);
 /// <summary>A shape that's drawn in one go, with one material. glTF calls it a primitive.</summary>
 internal sealed class MeshSource
 {
+    /// <summary>An index into ModelSource.Materials.</summary>
+    public required int MaterialIndex { get; init; }
+
     public required Vertex[] Vertices { get; init; }
 
     /// <summary>Three per triangle. Each is an index into Vertices.</summary>
