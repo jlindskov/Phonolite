@@ -38,17 +38,24 @@ internal sealed class VulkanRenderContext(
         _recording = false;
     }
     
-    public void BeginScene(Camera camera)
+    public void BeginScene(Camera camera, DirectionalLight directionalLight)
     {
         Debug.Assert(_recording, "BeginScene called outside OnRender");
         // The GPU reads the buffer after the whole frame is recorded, so a second call would also change earlier draws.
         Debug.Assert(!_sceneStarted, "BeginScene called twice in one frame");
         _sceneStarted = true;
 
+        // BRUTAL's Normalize throws on (0, 0, 0), because it has no direction. Shine straight down instead.
+        var direction = directionalLight.Direction;
+        direction = direction.LengthSquared() > 1e-6f ? float3.Normalize(direction) : new float3(0f, -1f, 0f);
+
         _frameData.SceneBuffer.Write<SceneData>([new SceneData()
         {
             ViewProjection = camera.GetViewProjection(_aspect),
             CameraPosition =  camera.Position,
+            LightDirection = direction,
+            LightColor =  directionalLight.Color * directionalLight.Intensity,
+            Ambient = directionalLight.Ambient,
         }]);
     }
     

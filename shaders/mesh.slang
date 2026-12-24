@@ -17,6 +17,9 @@ struct SceneData
 {
     float4x4 viewProjection;   // offset 0
     float3   cameraPosition;   // offset 64, in world space
+    float3   lightDirection;   // offset 76, the way the light travels, length 1
+    float3   lightColor;       // offset 88, colour * intensity
+    float3   ambient;          // offset 100, light that reaches every surface
 };
 
 // Different for every draw. Must match MeshPushConstants in C#: a GPU pointer is a ulong (VkDeviceAddress) there.
@@ -37,7 +40,7 @@ struct PushConstants
 struct VSOutput
 {
     float4 position : SV_Position;
-    float3 normal    : NORMAL; 
+    float3 normal   : NORMAL;   // in world space
     float3 color    : COLOR;
     float2 uv       : UV;
 };
@@ -50,7 +53,9 @@ VSOutput vertexMain(uint vertexIndex : SV_VertexID)
     VSOutput output;
     float4 worldPosition = mul(pc.model, float4(v.position, 1.0));
     output.position = mul(pc.scene.viewProjection, worldPosition);
-    output.normal      = v.normal; 
+    // 0.0, not 1.0: a direction has no position, so only the rotation counts. Correct while objects are scaled
+    // evenly on all axes.
+    output.normal   = mul(pc.model, float4(v.normal, 0.0)).xyz;
     output.color    = v.color;
     output.uv       = v.uv; 
     
@@ -60,11 +65,18 @@ VSOutput vertexMain(uint vertexIndex : SV_VertexID)
 [shader("fragment")]
 float4 fragmentMain(VSOutput input) : SV_Target
 {
+    // Blending between vertices makes normals slightly too short, so make the length 1 again.
     float3 normal = normalize(input.normal);
-    //return textures[pc.textureIndex].Sample(input.uv);
+    float3 toLight = -pc.scene.lightDirection;
+
+    // 1 facing the light, 0 side-on. saturate clamps to 0-1, so surfaces facing away don't get negative light.
+    float facing = saturate(dot(normal, toLight));
+    float3 light = pc.scene.ambient + pc.scene.lightColor * facing;
+
+    return float4(input.color * light, 1.0);
+
+    // Other views, for debugging:
+    //return float4(normal * 0.5 + 0.5, 1.0);
     //return float4(input.uv, 0.0, 1.0);
-    //return float4(input.color, 1.0);
-    
-    // Shows the normal as a colour: a direction goes from -1 to 1, a colour from 0 to 1.
-    return float4(normal * 0.5 + 0.5, 1.0);
+    //return textures[pc.textureIndex].Sample(input.uv);
 }

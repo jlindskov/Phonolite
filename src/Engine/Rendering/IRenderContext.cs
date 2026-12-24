@@ -8,8 +8,8 @@ namespace Phonolite.Rendering;
 /// </summary>
 public interface IRenderContext
 {
-    /// <summary>Sets what every draw in the frame shares (the camera). Call it once per frame, before any DrawMesh.</summary>
-    void BeginScene(Camera camera);
+    /// <summary>Sets what every draw in the frame shares (the camera and the light). Call it once per frame, before any DrawMesh.</summary>
+    void BeginScene(Camera camera, DirectionalLight directionalLight);
 
     /// <summary>Draws a mesh made with IRenderer.CreateMesh, placed in the world by <paramref name="model"/>.
     /// Without a texture it gets the default checkerboard.</summary>

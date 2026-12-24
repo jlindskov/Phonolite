@@ -23,6 +23,8 @@ public sealed class SandboxLayer : Layer
     private MeshHandle _grid, _cube, _sphere, _cylinder, _plane;
     private float cubeSpinSpeed = 1f;
     private TextureHandle _cubeTexture, _pixelTexture;
+
+    private readonly DirectionalLight _sun = new();
     
     // A little above the ground, looking slightly down.
     private readonly Camera _camera = new() { Position = new float3(0f, 1.5f, 5f), Pitch = -0.2f };
@@ -104,7 +106,7 @@ public sealed class SandboxLayer : Layer
     // The model matrix places the quad in the world (Y up, so W moves it up); the camera decides how it's seen.
     public override void OnRender(IRenderContext context)
     {
-        context.BeginScene(_camera);
+        context.BeginScene(_camera, _sun);
 
         // The ground is Y = 0 and the shapes are 1 unit tall, so 0.5 stands them on it.
         context.DrawMesh(_grid, float4x4.Identity);
@@ -142,6 +144,12 @@ public sealed class SandboxLayer : Layer
             ImGui.SliderFloat("Speed"u8, ref _cameraController.Speed, 0.5f, 20f);
             ImGui.SliderFloat("Shift multiplier"u8, ref _cameraController.FastMultiplier, 1f, 10f);
             ImGui.SliderFloat("Sensitivity"u8, ref _cameraController.Sensitivity, 0.0005f, 0.01f, "%.4f"u8);
+
+            ImGui.SeparatorText("Light"u8);
+            ImGui.SliderFloat3("Direction"u8, ref _sun.Direction, -1f, 1f);
+            ImGui.ColorEdit3("Colour"u8, ref _sun.Color);
+            ImGui.SliderFloat("Intensity"u8, ref _sun.Intensity, 0f, 5f);
+            ImGui.ColorEdit3("Ambient"u8, ref _sun.Ambient);
 
             DrawSoundPanel();
 

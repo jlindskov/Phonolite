@@ -12,4 +12,7 @@ internal struct SceneData
 {
     public float4x4 ViewProjection;   // offset 0
     public float3 CameraPosition;     // offset 64, in world space
+    public float3 LightDirection;     // offset 76, the way the light travels, length 1
+    public float3 LightColor;         // offset 88, colour * intensity
+    public float3 Ambient;            // offset 100
 }
