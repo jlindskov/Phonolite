@@ -9,12 +9,20 @@ public static class ModelLoader
     {
         var source = GltfImporter.Import(path);
 
-        var handles = new MeshHandle[source.Meshes.Count];
-        for (int i = 0; i < handles.Length; i++)
+        var meshes = new MeshHandle[source.Meshes.Count];
+        for (int i = 0; i < meshes.Length; i++)
         {
             var mesh = source.Meshes[i];
-            handles[i] = renderer.CreateMesh(mesh.Vertices, mesh.Indices);
+            meshes[i] = renderer.CreateMesh(mesh.Vertices, mesh.Indices);
         }
-        return new Model(handles);
+
+        // Parts with the same mesh get the same handle, so nothing is uploaded twice.
+        var parts = new ModelPart[source.Parts.Count];
+        for (int i = 0; i < parts.Length; i++)
+        {
+            var part = source.Parts[i];
+            parts[i] = new ModelPart(meshes[part.MeshIndex], part.Transform);
+        }
+        return new Model(parts);
     }
 }

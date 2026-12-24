@@ -22,22 +22,69 @@ internal static class GltfImporter
         var source = new ModelSource();
 
         // Lists that aren't in the file are null, not empty.
-        foreach (var mesh in gltf.Meshes ?? [])
+        var meshes = gltf.Meshes ?? [];
+
+        // First the shapes, each read once. One glTF mesh can become several of ours, so remember which ones it became.
+        var primitivesOfMesh = new List<int>[meshes.Length];
+        for (int i = 0; i < meshes.Length; i++)
         {
-            foreach (var primitive in mesh.Primitives)
+            primitivesOfMesh[i] = [];
+            foreach (var primitive in meshes[i].Primitives)
             {
                 if (primitive.Mode != MeshPrimitive.ModeEnum.Triangles)
                 {
                     Log.Core.Warning($"Model '{path}': skipped a part made of {primitive.Mode}");
                     continue;
                 }
+                primitivesOfMesh[i].Add(source.Meshes.Count);   // the index it's about to get
                 source.Meshes.Add(ReadPrimitive(loader, primitive, path));
             }
         }
 
-        Log.Core.Trace($"Read model '{path}' ({source.Meshes.Count} parts, {gltf.Materials?.Length ?? 0} materials, " +
+        // Then where they go: the node tree, from the top down. A file can hold several scenes and says which one to show.
+        if (gltf.Scenes is { Length: > 0 } scenes)
+        {
+            foreach (int root in scenes[gltf.Scene ?? 0].Nodes ?? [])
+                AddNode(source, gltf.Nodes, primitivesOfMesh, root, float4x4.Identity);
+        }
+
+        if (source.Parts.Count == 0)
+            Log.Core.Warning($"Model '{path}': there's nothing to draw in its scene");
+
+        Log.Core.Trace($"Read model '{path}' ({source.Parts.Count} parts, {source.Meshes.Count} meshes, {gltf.Materials?.Length ?? 0} materials, " +
                        $"{gltf.Textures?.Length ?? 0} textures)");
         return source;
+    }
+
+    /// <summary>
+    /// Adds a part for everything this node draws, then does the same for its children. Each child gets this node's
+    /// finished matrix as its parent, so no node ever has to look further up than one step.
+    /// </summary>
+    private static void AddNode(ModelSource source, Node[] nodes, List<int>[] primitivesOfMesh, int nodeIndex, float4x4 parentWorld)
+    {
+        var node = nodes[nodeIndex];
+        var world = GetLocalMatrix(node) * parentWorld;   // the node's own placement first, then its parent's
+
+        // No mesh: an empty node that only places its children, like an empty GameObject.
+        if (node.Mesh is { } meshIndex)
+        {
+            foreach (int primitive in primitivesOfMesh[meshIndex])
+                source.Parts.Add(new PartSource(primitive, world));
+        }
+
+        foreach (int child in node.Children ?? [])
+            AddNode(source, nodes, primitivesOfMesh, child, world);
+    }
+
+    /// <summary>The node's placement relative to its parent.</summary>
+    private static float4x4 GetLocalMatrix(Node node)
+    {
+        // A node has either a matrix or a scale, rotation and translation. BRUTAL fills in the unused ones with values
+        // that do nothing, so multiplying them all is right both ways.
+        return node.Matrix
+               * float4x4.CreateScale(node.Scale)
+               * float4x4.CreateFromQuaternion(node.Rotation)
+               * float4x4.CreateTranslation(node.Translation);
     }
 
     private static MeshSource ReadPrimitive(GltfLoader loader, MeshPrimitive primitive, string path)
