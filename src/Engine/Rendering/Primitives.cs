@@ -6,7 +6,7 @@ namespace Phonolite.Rendering;
 /// Basic shapes for test scenes, centred on the origin. Only the geometry: unlike Crest's old PrimitiveFactory there
 /// are no materials or caching here, so create each mesh once (e.g. in OnAttach) and draw it as often as you like.
 /// Triangles are counter-clockwise seen from outside.
-/// Until there's lighting, each vertex is coloured by the direction its surface faces, or the shapes would look flat.
+/// Every vertex stores its normal (the direction its surface faces). Shapes are white; only the grid has colours.
 /// </summary>
 public static class Primitives
 {
@@ -181,9 +181,9 @@ public static class Primitives
         private readonly List<Vertex> _vertices = [];
         private readonly List<uint> _indices = [];
 
-        /// <summary>Adds a vertex coloured by its normal, and returns its index.</summary>
+        /// <summary>Adds a white vertex, and returns its index.</summary>
         public uint AddVertex(float3 position, float3 normal, float2 uv) =>
-            AddColoredVertex(position, NormalToColor(normal), uv);
+            AddColoredVertex(position, normal ,new float3 (1,1,1), uv);
 
         public void AddTriangle(uint a, uint b, uint c)
         {
@@ -194,16 +194,17 @@ public static class Primitives
 
         /// <summary>
         /// Adds a rectangle. <paramref name="right"/> and <paramref name="up"/> go from the centre to the edges, as
-        /// seen from the front. Without a colour, it's coloured by the direction it faces.
+        /// seen from the front. Without a colour, it's white.
         /// </summary>
         public void AddQuad(float3 centre, float3 right, float3 up, float3? color = null)
         {
-            var c = color ?? NormalToColor(float3.Normalize(float3.Cross(right, up)));
+            var normal = float3.Normalize(float3.Cross(right, up)); 
+            var c = color ?? new float3(1, 1, 1);
 
-            uint first = AddColoredVertex(centre - right - up, c, new float2(0,1f));
-            AddColoredVertex(centre + right - up, c, new float2(1,1f));
-            AddColoredVertex(centre + right + up, c, new float2(1, 0));
-            AddColoredVertex(centre - right + up, c, new float2(0,0f));
+            uint first = AddColoredVertex(centre - right - up, normal, c,new float2(0,1f));
+            AddColoredVertex(centre + right - up, normal,c, new float2(1,1f));
+            AddColoredVertex(centre + right + up, normal,c, new float2(1, 0));
+            AddColoredVertex(centre - right + up, normal,c, new float2(0,0f));
 
             AddTriangle(first, first + 1, first + 2);
             AddTriangle(first + 2, first + 3, first);
@@ -211,13 +212,10 @@ public static class Primitives
 
         public MeshHandle Upload(IRenderer renderer) => renderer.CreateMesh(_vertices.ToArray(), _indices.ToArray());
 
-        private uint AddColoredVertex(float3 position, float3 color, float2 uv)
+        private uint AddColoredVertex(float3 position, float3 normal,float3 color, float2 uv)
         {
-            _vertices.Add(new Vertex(position, color, uv));
+            _vertices.Add(new Vertex(position,normal, color, uv));
             return (uint)_vertices.Count - 1;
         }
-
-        // A direction goes from -1 to 1, a colour from 0 to 1. The same mapping as Crest's "Normal" debug view.
-        private static float3 NormalToColor(float3 normal) => normal * 0.5f + new float3(0.5f, 0.5f, 0.5f);
     }
 }

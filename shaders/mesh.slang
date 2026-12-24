@@ -3,10 +3,11 @@
 // indexes it with SV_VertexID. With an indexed draw, SV_VertexID is the value read from the index buffer.
 
 // Must match Phonolite.Rendering.Vertex field for field. -fvk-use-scalar-layout (Shaders.targets) packs it
-// like C#: float3 = 12 bytes, float2 = 8, so 32 bytes per vertex with no padding.
+// like C#: float3 = 12 bytes, float2 = 8, so 44 bytes per vertex with no padding.
 struct Vertex
 {
     float3 position;
+    float3 normal; 
     float3 color;
     float2 uv; 
 };
@@ -27,6 +28,7 @@ struct PushConstants
 struct VSOutput
 {
     float4 position : SV_Position;
+    float3 normal    : NORMAL; 
     float3 color    : COLOR;
     float2 uv       : UV;
 };
@@ -38,6 +40,7 @@ VSOutput vertexMain(uint vertexIndex : SV_VertexID)
 
     VSOutput output;
     output.position = mul(pc.mvp, float4(v.position, 1.0));
+    output.normal      = v.normal; 
     output.color    = v.color;
     output.uv       = v.uv; 
     
@@ -47,7 +50,11 @@ VSOutput vertexMain(uint vertexIndex : SV_VertexID)
 [shader("fragment")]
 float4 fragmentMain(VSOutput input) : SV_Target
 {
-    return textures[pc.textureIndex].Sample(input.uv);
+    float3 normal = normalize(input.normal);
+    //return textures[pc.textureIndex].Sample(input.uv);
     //return float4(input.uv, 0.0, 1.0);
     //return float4(input.color, 1.0);
+    
+    // Shows the normal as a colour: a direction goes from -1 to 1, a colour from 0 to 1.
+    return float4(normal * 0.5 + 0.5, 1.0);
 }
