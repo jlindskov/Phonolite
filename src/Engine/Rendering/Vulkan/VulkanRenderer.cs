@@ -24,7 +24,8 @@ internal sealed class VulkanRenderer : IRenderer, IImGuiRenderer
     private readonly VulkanTexture _defaultTexture;   // slot 0
     private readonly VulkanTexture _whiteTexture;     // slot 1, TextureHandle.White
     private readonly MaterialTable _materials = new();
-    private readonly VulkanPipeline _pipeline;
+    private readonly VulkanPipeline _litPipeline;
+    private readonly VulkanPipeline _unlitPipeline;
     private readonly VulkanRenderContext _renderContext;
     private readonly VulkanUploader _uploader;
     private readonly List<VulkanMesh> _meshes = [];   // index = MeshHandle.Id - 1; the render context reads the same list
@@ -61,9 +62,12 @@ internal sealed class VulkanRenderer : IRenderer, IImGuiRenderer
         _swapchainSize = window.FrameBufferSize;
         _swapchain = new VulkanSwapchain(_context, _swapchainSize);
         _bindlessTextures = new VulkanBindlessTextures(_context);
-        _pipeline = new VulkanPipeline(_context, _swapchain.Format, "mesh", Unsafe.SizeOf<MeshPushConstants>(),
+        // Same push constants and textures, so a draw only has to bind the pipeline to switch between them.
+        _litPipeline = new VulkanPipeline(_context, _swapchain.Format, "lit", Unsafe.SizeOf<MeshPushConstants>(),
             _bindlessTextures.Layout);
-        _renderContext = new VulkanRenderContext(_pipeline, _bindlessTextures, _meshes, _materials);
+        _unlitPipeline = new VulkanPipeline(_context, _swapchain.Format, "unlit", Unsafe.SizeOf<MeshPushConstants>(),
+            _bindlessTextures.Layout);
+        _renderContext = new VulkanRenderContext(_litPipeline, _unlitPipeline, _bindlessTextures, _meshes, _materials);
 
         _uploader = new VulkanUploader(_context);
         
@@ -300,7 +304,8 @@ internal sealed class VulkanRenderer : IRenderer, IImGuiRenderer
         _defaultTexture.Dispose();
         _whiteTexture.Dispose();
 
-        _pipeline.Dispose();
+        _litPipeline.Dispose();
+        _unlitPipeline.Dispose();
         _bindlessTextures.Dispose();
         foreach (var frame in _frames)
         {

@@ -4,7 +4,7 @@ using Brutal.Numerics;
 namespace Phonolite.Rendering.Vulkan;
 
 /// <summary>
-/// One material as the shader reads it. Must match Material in shaders/mesh.slang field for field. 28 bytes: every
+/// One material as the shader reads it. Must match Material in shaders/include/mesh_common.slang field for field. 28 bytes: every
 /// field is 4 bytes or made of 4-byte floats, so there's no padding, also not between materials in the array.
 /// </summary>
 [StructLayout(LayoutKind.Sequential)]

@@ -5,7 +5,7 @@ namespace Phonolite.Rendering.Vulkan;
 
 /// <summary>
 /// What every draw in a frame shares, written once per frame by BeginScene. Must match SceneData in
-/// shaders/mesh.slang field for field.
+/// shaders/include/mesh_common.slang field for field.
 /// </summary>
 [StructLayout(LayoutKind.Sequential)]
 internal struct SceneData

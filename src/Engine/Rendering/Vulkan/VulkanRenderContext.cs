@@ -12,7 +12,7 @@ namespace Phonolite.Rendering.Vulkan;
 /// materials; owns nothing.
 /// </summary>
 internal sealed class VulkanRenderContext(
-    VulkanPipeline pipeline, VulkanBindlessTextures textures, IReadOnlyList<VulkanMesh> meshes,
+    VulkanPipeline litPipeline, VulkanPipeline unlitPipeline, VulkanBindlessTextures textures, IReadOnlyList<VulkanMesh> meshes,
     MaterialTable materials) : IRenderContext
 {
     private CommandBuffer _commandBuffer;
@@ -20,18 +20,21 @@ internal sealed class VulkanRenderContext(
     private bool _sceneStarted;   // BeginScene was called this frame
     private FrameData _frameData = null!;
     private float _aspect;
+    private VulkanPipeline? _boundPipeline;   // null until this frame's first draw
 
     public void Begin(FrameData frameData, float aspectRatio)
     {
         Debug.Assert(!_recording, "Begin called twice");
         Debug.Assert(aspectRatio != 0, "Null Aspect ratio");
         _commandBuffer = frameData.CommandBuffer;
+        _boundPipeline = null;   // a frame's command buffer starts with nothing bound
         _recording = true;
         _sceneStarted = false;
         _aspect = aspectRatio;
         _frameData = frameData;
-        // Once per frame is enough: every draw reads from the same array.
-        _commandBuffer.BindDescriptorSets(VkPipelineBindPoint.Graphics, pipeline.Layout, 0, [textures.Set], []);
+        // Once per frame is enough: every draw reads from the same array. The pipelines' layouts are identical, so it
+        // stays bound when a draw switches between them.
+        _commandBuffer.BindDescriptorSets(VkPipelineBindPoint.Graphics, litPipeline.Layout, 0, [textures.Set], []);
     }
 
     public void End()
@@ -73,7 +76,15 @@ internal sealed class VulkanRenderContext(
         Debug.Assert(materials.Contains(material), "DrawMesh with an unknown MaterialHandle");
 
         var m = meshes[mesh.Id - 1];   // Ids are 1-based, see MeshHandle
-        _commandBuffer.BindPipeline(VkPipelineBindPoint.Graphics, pipeline.Handle);
+
+        // Most draws in a row use the same pipeline, so only bind it when it changes.
+        var pipeline = materials.GetShader(material) == MaterialShader.Lit ? litPipeline : unlitPipeline;
+        if (pipeline != _boundPipeline)
+        {
+            _commandBuffer.BindPipeline(VkPipelineBindPoint.Graphics, pipeline.Handle);
+            _boundPipeline = pipeline;
+        }
+
         _commandBuffer.PushConstants(pipeline.Layout,
             VkShaderStageFlags.VertexBit | VkShaderStageFlags.FragmentBit,   // must match the pipeline's range
             ByteSize.Zero,

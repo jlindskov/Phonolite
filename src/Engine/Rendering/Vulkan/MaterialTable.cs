@@ -11,6 +11,7 @@ internal sealed class MaterialTable
     public const int MaxMaterials = 1024;
 
     private readonly MaterialData[] _data = new MaterialData[MaxMaterials];
+    private readonly MaterialShader[] _shaderData = new MaterialShader[MaxMaterials];
     private int _count;
 
     /// <summary>The used part of the table. A view, not a copy.</summary>
@@ -26,6 +27,11 @@ internal sealed class MaterialTable
         return handle;
     }
 
+    public MaterialShader GetShader(MaterialHandle handle)
+    {
+        return _shaderData[handle.Id];
+    }
+
     public void Update(MaterialHandle handle, Material material)
     {
         Debug.Assert(Contains(handle), "Update with an unknown MaterialHandle");
@@ -36,5 +42,7 @@ internal sealed class MaterialTable
             Roughness = material.Roughness,
             TextureIndex = material.BaseTexture.Id,
         };
+        
+        _shaderData[handle.Id] =  material.Shader;
     }
 }

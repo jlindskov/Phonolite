@@ -22,7 +22,7 @@ public sealed class SandboxLayer : Layer
     private float _logTimer;
     private MeshHandle _grid, _cube, _sphere, _cylinder, _plane;
     private float cubeSpinSpeed = 1f;
-    private MaterialHandle _white, _crate, _pixelCrate, _sphereHandle, _cylinderHandle;
+    private MaterialHandle _unlitWhite, _crate, _pixelCrate, _sphereHandle, _cylinderHandle;
 
     // Test spheres: smoother to the left, more metallic towards the top.
     private const int GridColumns = 6, GridRows = 3;
@@ -59,12 +59,14 @@ public sealed class SandboxLayer : Layer
         var crate = TextureLoader.Load(App.Renderer, "crate.png");
         var pixelCrate = TextureLoader.Load(App.Renderer, "crate.png", new TextureSpecification { Filter = TextureFilter.Nearest });
 
-        _white = App.Renderer.CreateMaterial(new Material());
+        _unlitWhite = App.Renderer.CreateMaterial(new Material()
+        {
+            Shader = MaterialShader.Unlit
+        });
         _crate = App.Renderer.CreateMaterial(new Material { BaseTexture = crate });
         _pixelCrate = App.Renderer.CreateMaterial(new Material { BaseTexture = pixelCrate });
         _sphereHandle = App.Renderer.CreateMaterial(_sphereMaterial);
         _cylinderHandle = App.Renderer.CreateMaterial(_cylinderMaterial);
-
         for (int row = 0; row < GridRows; row++)
             for (int column = 0; column < GridColumns; column++)
                 _gridMaterials[row * GridColumns + column] = App.Renderer.CreateMaterial(new Material
@@ -132,7 +134,7 @@ public sealed class SandboxLayer : Layer
         context.BeginScene(_camera, _sun);
 
         // The ground is Y = 0 and the shapes are 1 unit tall, so 0.5 stands them on it.
-        context.DrawMesh(_grid, float4x4.Identity, _white);
+        context.DrawMesh(_grid, float4x4.Identity, _unlitWhite);
         context.DrawMesh(_sphere, float4x4.CreateTranslation(-2f, 0.5f, -2f), _sphereHandle);
         context.DrawMesh(_cylinder, float4x4.CreateTranslation(0f, 0.5f, -2f), _cylinderHandle);
         // No material on purpose: this is what a forgotten one looks like.

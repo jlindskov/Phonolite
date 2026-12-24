@@ -4,7 +4,7 @@ using Brutal.Numerics;
 namespace Phonolite.Rendering;
 
 /// <summary>
-/// One mesh vertex, as game code builds it and as the shader reads it (mesh.slang's Vertex).
+/// One mesh vertex, as game code builds it and as the shader reads it (mesh_common.slang's Vertex).
 /// The two layouts must match byte for byte: Sequential keeps the fields in this order with C-style packing,
 /// and Slang's -fvk-use-scalar-layout (Shaders.targets) packs the same way. 44 bytes: no padding anywhere.
 /// Change a field here and change it in the shader too, or the mesh turns into garbage with no error.

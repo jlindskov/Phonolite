@@ -8,6 +8,9 @@ namespace Phonolite.Rendering;
 /// </summary>
 public sealed class Material
 {
+    /// <summary>Lit reacts to the light. Unlit shows the exact colour, and ignores Metallic and Roughness.</summary>
+    public MaterialShader Shader = MaterialShader.Lit;
+
     /// <summary>Multiplied with the texture.</summary>
     public float4 BaseColor = new float4(1f, 1f, 1f, 1f);
     public TextureHandle BaseTexture = TextureHandle.White;

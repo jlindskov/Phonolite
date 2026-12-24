@@ -33,18 +33,22 @@
 
   <ItemGroup>
     <SlangShader Include="$(ShaderSourceDir)*.slang" />
+    <!-- Shared code that the shaders #include. Not compiled on its own. -->
+    <SlangInclude Include="$(ShaderSourceDir)include/*.slang" />
     <!-- Shows the .slang files in Rider's solution view under Engine/shaders. -->
     <None Include="@(SlangShader)" Link="shaders/%(Filename)%(Extension)" />
+    <None Include="@(SlangInclude)" Link="shaders/include/%(Filename)%(Extension)" />
   </ItemGroup>
 
   <!--
     Inputs/Outputs make this incremental: it only runs when a .slang file is newer than its .spv files
     (the same idea as DEPENDS in Crest's CMake). %(SlangShader.*) runs the Exec once per shader.
-    This file is an input too, so changing SlangFlags recompiles everything.
+    This file is an input too, so changing SlangFlags recompiles everything. So are the includes, because any shader
+    may use them.
   -->
   <Target Name="CompileShaders"
           BeforeTargets="AssignTargetPaths"
-          Inputs="@(SlangShader);$(MSBuildThisFileFullPath)"
+          Inputs="@(SlangShader);@(SlangInclude);$(MSBuildThisFileFullPath)"
           Outputs="@(SlangShader->'$(ShaderOutputDir)%(Filename).vert.spv');@(SlangShader->'$(ShaderOutputDir)%(Filename).frag.spv')">
 
     <Error Condition="'$(VULKAN_SDK)' == ''" Text="VULKAN_SDK is not set. Install the Vulkan SDK, then restart Rider so it sees the variable." />
