@@ -4,10 +4,12 @@ namespace Phonolite.Rendering;
 
 /// <summary>
 /// A light like the sun: it has a direction but no position, so it shines the same way everywhere.
-/// Passed to IRenderContext.BeginScene.
+/// Passed to IRenderContext.BeginScene. In the world, it's a DirectionalLightComponent, which makes one of these.
 /// </summary>
-public sealed class DirectionalLight
+public struct DirectionalLight
 {
+    public DirectionalLight() { }
+
     /// <summary>The way the light travels, in world space. Any length works.</summary>
     public float3 Direction = new float3(-0.5f, -1f, -0.3f);
     public float3 Color = new float3(1f, 1f, 1f);

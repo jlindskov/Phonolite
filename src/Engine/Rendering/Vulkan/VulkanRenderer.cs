@@ -169,7 +169,7 @@ internal sealed class VulkanRenderer : IRenderer, IImGuiRenderer
             ImageLayout = VkImageLayout.DepthAttachmentOptimal,
             LoadOp = VkAttachmentLoadOp.Clear,
             StoreOp = VkAttachmentStoreOp.DontCare,   // nobody reads depth after the frame, so don't write it back
-            ClearValue = new VkClearDepthStencilValue { Depth = 0.0f },   // 0 = far plane (reversed, see Camera.GetProjection)
+            ClearValue = new VkClearDepthStencilValue { Depth = 0.0f },   // 0 = far plane (reversed, see CameraLens.GetProjection)
         };
 
         frameData.CommandBuffer.BeginRendering(

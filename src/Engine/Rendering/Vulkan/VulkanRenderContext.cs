@@ -47,7 +47,7 @@ internal sealed class VulkanRenderContext(
         _recording = false;
     }
     
-    public void BeginScene(Camera camera, DirectionalLight directionalLight, DebugView debugView = DebugView.None)
+    public void BeginScene(CameraView camera, DirectionalLight directionalLight, DebugView debugView = DebugView.None)
     {
         Debug.Assert(_recording, "BeginScene called outside OnRender");
         // The GPU reads the buffer after the whole frame is recorded, so a second call would also change earlier draws.

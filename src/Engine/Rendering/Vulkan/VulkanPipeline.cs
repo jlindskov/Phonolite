@@ -42,7 +42,7 @@ internal sealed class VulkanPipeline : IDisposable
         var dynamicState = new VkPipelineDynamicStateCreateInfo { DynamicStateCount = 2, DynamicStates = dynamicStates };
         var viewportState = new VkPipelineViewportStateCreateInfo { ViewportCount = 1, ScissorCount = 1 };
         
-        // Reversed depth (see Camera.GetProjection): closer is larger. BRUTAL's presets assume the opposite.
+        // Reversed depth (see CameraLens.GetProjection): closer is larger. BRUTAL's presets assume the opposite.
         var depthStencil = new VkPipelineDepthStencilStateCreateInfo
         {
             DepthTestEnable = true,

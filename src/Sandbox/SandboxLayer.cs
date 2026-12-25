@@ -16,16 +16,13 @@ namespace Phonolite.Sandbox;
 /// </summary>
 public sealed class SandboxLayer : Layer
 {
-    // World units per second.
-    private const float Speed = 1f;
-
-    private float2 _position = new(0f, 0.5f);   // just above the ground
     private float _logTimer;
     private MeshHandle _grid, _cube, _sphere, _cylinder, _plane;
 
     private readonly World _world = new();
     private readonly RenderWorldSystem _renderSystem = new();   // draws everything in the world, from OnRender
     private readonly SpinComponent _cubeSpin = new();           // kept for its slider
+    private readonly MoveComponent _playerMove = new();         // kept so the keyboard can steer it
 
     private MaterialHandle _unlitWhite, _crate, _pixelCrate, _sphereHandle, _cylinderHandle, _patchyMetal;
 
@@ -37,8 +34,17 @@ public sealed class SandboxLayer : Layer
     private readonly Material _sphereMaterial = new() { BaseColor = new float4(0.8f, 0.1f, 0.1f, 1f) };
     private readonly Material _cylinderMaterial = new() { BaseColor = new float4(0.1f, 0.3f, 0.8f, 1f) };
 
-    private readonly DirectionalLight _sun = new();
-    
+    // The angles are kept for the sliders, because a rotation can't be split back into them reliably.
+    // These make it shine along (-0.5, -1, -0.3): from the right, high up and a little behind you.
+    private readonly DirectionalLightComponent _sun = new();
+    private float _sunYaw = MathF.Atan2(0.5f, 0.3f);
+    private float _sunPitch = -MathF.Atan2(1f, MathF.Sqrt(0.5f * 0.5f + 0.3f * 0.3f));
+
+    private bool _useSceneCamera;
+
+    /// <summary>The world's camera while it's in use. Null means the fly camera, also when the world has no camera.</summary>
+    private CameraComponent? SceneCamera => _useSceneCamera ? _renderSystem.Camera : null;
+
     // A little above the ground, looking slightly down.
     private readonly Camera _camera = new() { Position = new float3(0f, 1.5f, 5f), Pitch = -0.2f };
     private FlyCameraController _cameraController = null!;   // set in OnAttach
@@ -85,13 +91,16 @@ public sealed class SandboxLayer : Layer
                     Metallic = (float)row / (GridRows - 1),
                 });
         CreateScene();
-        Log.App.Info($"{Name} attached. WASD move, F or hold right mouse to fly the camera (WASD, E/Q, Shift), Space play sound, P pause, Esc quit");
+        Log.App.Info($"{Name} attached. WASD move the blue cube, F or hold right mouse to fly the camera (WASD, E/Q, Shift), Space play sound, P pause, Esc quit");
     }
 
     /// <summary>Fills the world. Runs once: after this, the world updates and draws it all.</summary>
     private void CreateScene()
     {
         _world.AddSystem(_renderSystem);
+
+        AddEntity(_sun);
+        TurnSun();
 
         // The ground is Y = 0 and the shapes are 1 unit tall, so 0.5 stands them on it.
         AddMesh(_grid, _unlitWhite, float3.Zero);
@@ -113,6 +122,23 @@ public sealed class SandboxLayer : Layer
         var smallCube = AddMesh(_cube, _crate, new float3(0.5f, 0.65f, 0.5f));
         smallCube.LocalScale = new float3(0.3f, 0.3f, 0.3f);
         smallCube.SetParent(cube);
+
+        // The cube you steer with WASD. It has the cylinder's material, so its colour changes with it.
+        var player = AddMesh(_cube, _cylinderHandle, new float3(-2f, 0.25f, 1f));
+        player.LocalScale = new float3(0.5f, 0.5f, 0.5f);
+        player.Entity!.AddComponent(_playerMove);
+        player.Entity.AddSystem<MoveSystem>();
+
+        // The scene's camera, which follows it. Not attached, so it can lag behind softly. It starts where it wants to be.
+        var follow = new FollowComponent { Target = player, Offset = new float3(0f, 1.5f, 4f) };
+        var camera = new CameraComponent
+        {
+            LocalPosition = player.LocalPosition + follow.Offset,
+            LocalRotation = floatQuat.CreateFromAxisAngle(float3.UnitX, -0.3f),   // slightly down, towards the cube
+        };
+        var cameraEntity = AddEntity(camera);
+        cameraEntity.AddComponent(follow);
+        cameraEntity.AddSystem<FollowSystem>();
 
         // The leftmost one has hard pixels (Nearest); fly up close to see the difference.
         for (int i = 0; i < 5; i++)
@@ -147,9 +173,7 @@ public sealed class SandboxLayer : Layer
     private MeshComponent AddMesh(MeshHandle mesh, MaterialHandle material, float3 position)
     {
         var component = new MeshComponent { Mesh = mesh, Material = material, LocalPosition = position };
-        var entity = new Entity();
-        entity.AddComponent(component);
-        _world.Add(entity);
+        AddEntity(component);
         return component;
     }
 
@@ -161,34 +185,46 @@ public sealed class SandboxLayer : Layer
             Model = model,
             LocalTransform = new Transform { Position = position, Scale = new float3(scale, scale, scale) },
         };
-        var entity = new Entity();
-        entity.AddComponent(component);
-        _world.Add(entity);
+        AddEntity(component);
         return component;
     }
+
+    /// <summary>Adds an entity to the world, with this component as its root.</summary>
+    private Entity AddEntity(SpatialComponent root)
+    {
+        var entity = new Entity();
+        entity.AddComponent(root);
+        _world.Add(entity);
+        return entity;
+    }
+
+    // Pitch first, then yaw: the same order as the fly camera.
+    private void TurnSun() => _sun.LocalRotation = floatQuat.CreateFromYawPitchRoll(_sunYaw, _sunPitch, 0f);
 
     public override void OnDetach() => Log.App.Info($"{Name} detached");
 
     public override void OnUpdate(float deltaTime)
     {
-        // Unscaled, so you can still fly around while paused.
-        _cameraController.Update(Time.UnscaledDeltaTime);
-        if (App.Window.CursorLocked != _cameraController.IsActive)
+        // Unscaled, so you can still fly around while paused. The scene's camera can't be flown.
+        bool canFly = SceneCamera is null;
+        if (canFly)
+            _cameraController.Update(Time.UnscaledDeltaTime);
+        bool isFlying = canFly && _cameraController.IsActive;
+        if (App.Window.CursorLocked != isFlying)
         {
-            App.Window.CursorLocked = _cameraController.IsActive;
-            Log.App.Info(_cameraController.IsActive ? "Flying" : "Stopped flying");
+            App.Window.CursorLocked = isFlying;
+            Log.App.Info(isFlying ? "Flying" : "Stopped flying");
         }
 
-        // Held keys: movement. deltaTime is scaled, so this stops while paused.
+        // Held keys: only say where the blue cube should go. MoveSystem moves it, when the world updates.
         // While flying, WASD belongs to the camera.
-        if (!_cameraController.IsActive)
+        _playerMove.Direction = float3.Zero;
+        if (!isFlying)
         {
-            var move = float2.Zero;
-            if (Input.IsKeyDown(Key.W)) move.Y += 1;
-            if (Input.IsKeyDown(Key.S)) move.Y -= 1;
-            if (Input.IsKeyDown(Key.D)) move.X += 1;
-            if (Input.IsKeyDown(Key.A)) move.X -= 1;
-            _position += move * Speed * deltaTime;
+            if (Input.IsKeyDown(Key.W)) _playerMove.Direction.Z -= 1f;   // -Z is away from you
+            if (Input.IsKeyDown(Key.S)) _playerMove.Direction.Z += 1f;
+            if (Input.IsKeyDown(Key.D)) _playerMove.Direction.X += 1f;
+            if (Input.IsKeyDown(Key.A)) _playerMove.Direction.X -= 1f;
         }
 
         // Runs the systems of every entity, then the world systems. Stops while paused, because deltaTime is 0.
@@ -216,14 +252,14 @@ public sealed class SandboxLayer : Layer
         if (_logTimer >= 1f)
         {
             _logTimer = 0f;
-            Log.App.Info($"pos {_position}  |  dt {Time.UnscaledDeltaTime * 1000f:F2} ms  |  " +
+            Log.App.Info($"pos {_playerMove.Entity?.RootSpatial?.WorldPosition}  |  dt {Time.UnscaledDeltaTime * 1000f:F2} ms  |  " +
                          $"game time {Time.TotalTime:F1}s  real time {Time.UnscaledTotalTime:F1}s  |  frame {Time.FrameCount}");
         }
     }
     
     public override void OnRender(IRenderContext context)
     {
-        context.BeginScene(_camera, _sun, _debugView);
+        context.BeginScene(SceneCamera?.GetView() ?? _camera.GetView(), _renderSystem.Light, _debugView);
 
         _renderSystem.Render(context);
     }
@@ -242,10 +278,11 @@ public sealed class SandboxLayer : Layer
             ImGui.Text($"{App.Renderer.DeviceName}");
 
             ImGui.SeparatorText("Camera"u8);
+            ImGui.Checkbox("Use the scene's camera"u8, ref _useSceneCamera);
             ImGui.DragFloat3("Position"u8, ref _camera.Position, 0.05f);
             ImGui.SliderAngle("Yaw"u8, ref _camera.Yaw, -180f, 180f);
             ImGui.SliderAngle("Pitch"u8, ref _camera.Pitch, -85f, 85f);
-            ImGui.SliderAngle("Field of view"u8, ref _camera.FieldOfView, 20f, 120f);
+            ImGui.SliderAngle("Field of view"u8, ref _camera.Lens.FieldOfView, 20f, 120f);
 
             ImGui.SeparatorText("Flying (F or right mouse)"u8);
             ImGui.SliderFloat("Speed"u8, ref _cameraController.Speed, 0.5f, 20f);
@@ -253,7 +290,9 @@ public sealed class SandboxLayer : Layer
             ImGui.SliderFloat("Sensitivity"u8, ref _cameraController.Sensitivity, 0.0005f, 0.01f, "%.4f"u8);
 
             ImGui.SeparatorText("Light"u8);
-            ImGui.SliderFloat3("Direction"u8, ref _sun.Direction, -1f, 1f);
+            if (ImGui.SliderAngle("Sun yaw"u8, ref _sunYaw, -180f, 180f)
+                | ImGui.SliderAngle("Sun pitch"u8, ref _sunPitch, -90f, 90f))
+                TurnSun();
             ImGui.ColorEdit3("Colour"u8, ref _sun.Color);
             ImGui.SliderFloat("Intensity"u8, ref _sun.Intensity, 0f, 10f);
             ImGui.ColorEdit3("Ambient"u8, ref _sun.Ambient);
