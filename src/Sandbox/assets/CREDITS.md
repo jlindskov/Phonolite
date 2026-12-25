@@ -14,3 +14,7 @@
   [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/legalcode), from the
   [Khronos glTF Sample Assets](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/NormalTangentMirrorTest).
   Unchanged.
+- `models/NormalTangentTest.glb`: © Analytical Graphics, Inc., mesh and textures by Ed Mackey, from the
+  [Khronos glTF Sample Assets](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/NormalTangentTest).
+  Listed there as [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/legalcode), but the file itself says
+  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/legalcode). Unchanged.

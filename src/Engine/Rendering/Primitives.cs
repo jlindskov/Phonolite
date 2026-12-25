@@ -210,11 +210,17 @@ public static class Primitives
             AddTriangle(first + 2, first + 3, first);
         }
 
-        public MeshHandle Upload(IRenderer renderer) => renderer.CreateMesh(_vertices.ToArray(), _indices.ToArray());
+        public MeshHandle Upload(IRenderer renderer)
+        {
+            var vertices = _vertices.ToArray();
+            var indices = _indices.ToArray();
+            Tangents.Generate(vertices, indices);
+            return renderer.CreateMesh(vertices, indices);
+        }
 
         private uint AddColoredVertex(float3 position, float3 normal,float3 color, float2 uv)
         {
-            _vertices.Add(new Vertex(position,normal, color, uv, Tangents.Placeholder(normal)));
+            _vertices.Add(new Vertex(position,normal, color, uv, tangent: default));   // Upload fills in the tangents
             return (uint)_vertices.Count - 1;
         }
     }

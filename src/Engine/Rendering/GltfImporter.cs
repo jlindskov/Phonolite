@@ -209,19 +209,21 @@ internal static class GltfImporter
         var white = new float3(1f, 1f, 1f);
         var vertices = new Vertex[positions.Length];
         for (int i = 0; i < vertices.Length; i++)
-        {
-            var normal = normals?[i] ?? up;
-            vertices[i] = new Vertex(positions[i], normal, white, uvs?[i] ?? float2.Zero,
-                tangents?[i] ?? Tangents.Placeholder(normal));
-        }
+            vertices[i] = new Vertex(positions[i], normals?[i] ?? up, white, uvs?[i] ?? float2.Zero, tangents?[i] ?? default);
+
+        var indices = primitive.Indices is { } indexAccessor
+            ? ReadIndices(loader, indexAccessor)
+            : CountUp(vertices.Length);   // no index list: the vertices are already in triangle order
+
+        // The file's own tangents are better when it has them: they're the ones its normal map was made for.
+        if (tangents is null)
+            Tangents.Generate(vertices, indices);
 
         return new MeshSource
         {
             MaterialIndex = materialIndex,
             Vertices = vertices,
-            Indices = primitive.Indices is { } indexAccessor
-                ? ReadIndices(loader, indexAccessor)
-                : CountUp(vertices.Length),   // no index list: the vertices are already in triangle order
+            Indices = indices,
         };
     }
 

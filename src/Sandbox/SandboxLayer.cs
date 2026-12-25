@@ -21,7 +21,7 @@ public sealed class SandboxLayer : Layer
     private float2 _position = new(0f, 0.5f);   // just above the ground
     private float _logTimer;
     private MeshHandle _grid, _cube, _sphere, _cylinder, _plane;
-    private Model _boxModel = null!, _arrowModel = null!, _coneModel = null!, _bumpModel = null!;   // set in OnAttach
+    private Model _boxModel = null!, _arrowModel = null!, _coneModel = null!, _bumpModel = null!, _bumpModelNoTangents = null!;   // set in OnAttach
     private float cubeSpinSpeed = 1f;
     private MaterialHandle _unlitWhite, _crate, _pixelCrate, _sphereHandle, _cylinderHandle, _patchyMetal;
 
@@ -60,6 +60,7 @@ public sealed class SandboxLayer : Layer
         _arrowModel = ModelLoader.Load(App.Renderer, "models/OrientationTest.glb");
         _coneModel = ModelLoader.Load(App.Renderer, "models/TrafficCone.glb");
         _bumpModel = ModelLoader.Load(App.Renderer, "models/NormalTangentMirrorTest.glb");
+        _bumpModelNoTangents = ModelLoader.Load(App.Renderer, "models/NormalTangentTest.glb");
 
         sound = SoundLoader.Load(App.AudioDevice, "voice.wav");
         var crate = TextureLoader.Load(App.Renderer, "crate.png");
@@ -162,6 +163,8 @@ public sealed class SandboxLayer : Layer
 
         // Tests normal maps and tangents: real bumps next to flat squares that should look the same with a normal map.
         context.DrawModel(_bumpModel, float4x4.CreateScale(0.6f) * float4x4.CreateTranslation(1.2f, 0.75f, 1.5f));
+        // The same kind of test above it, but this file has no tangents, so they're the ones we make ourselves.
+        context.DrawModel(_bumpModelNoTangents, float4x4.CreateScale(0.6f) * float4x4.CreateTranslation(1.2f, 2.15f, 1.5f));
 
         // No material on purpose: this is what a forgotten one looks like.
         context.DrawMesh(_plane, float4x4.CreateTranslation(4f, 0.01f, -2f));   // lifted so it doesn't flicker against the grid
