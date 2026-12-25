@@ -22,20 +22,10 @@ public sealed class SandboxLayer : Layer
     private float2 _position = new(0f, 0.5f);   // just above the ground
     private float _logTimer;
     private MeshHandle _grid, _cube, _sphere, _cylinder, _plane;
-    private Model _boxModel = null!, _arrowModel = null!, _coneModel = null!, _bumpModel = null!, _bumpModelNoTangents = null!;   // set in OnAttach
 
-    // The spinning cube: SpinComponent holds the data, and a SpinSystem on the entity turns its root (_cubeRoot).
     private readonly World _world = new();
-    private readonly Entity _cubeEntity = new();
-    private readonly SpatialComponent _cubeRoot = new() { LocalPosition = new float3(2f, 0.5f, -2f) };
-    private readonly SpinComponent _cubeSpin = new();
-
-    // A small cube in its own entity, attached to a corner of the spinning one. No code moves it: it only follows.
-    private readonly Entity _smallCubeEntity = new();
-    private readonly SpatialComponent _smallCubeRoot = new()
-    {
-        LocalTransform = new Transform { Position = new float3(0.5f, 0.65f, 0.5f), Scale = new float3(0.3f, 0.3f, 0.3f) },
-    };
+    private readonly RenderWorldSystem _renderSystem = new();   // draws everything in the world, from OnRender
+    private readonly SpinComponent _cubeSpin = new();           // kept for its slider
 
     private MaterialHandle _unlitWhite, _crate, _pixelCrate, _sphereHandle, _cylinderHandle, _patchyMetal;
 
@@ -65,25 +55,11 @@ public sealed class SandboxLayer : Layer
     {
         _cameraController = new FlyCameraController(_camera);
 
-        _cubeEntity.AddComponent(_cubeRoot);
-        _cubeEntity.AddComponent(_cubeSpin);
-        _cubeEntity.AddSystem<SpinSystem>();
-        _world.Add(_cubeEntity);
-
-        _smallCubeEntity.AddComponent(_smallCubeRoot);
-        _smallCubeRoot.SetParent(_cubeRoot);
-        _world.Add(_smallCubeEntity);
-        
         _grid = Primitives.CreateGrid(App.Renderer);
         _cube = Primitives.CreateCube(App.Renderer);
         _sphere = Primitives.CreateSphere(App.Renderer);
         _cylinder = Primitives.CreateCylinder(App.Renderer);
         _plane = Primitives.CreatePlane(App.Renderer);
-        _boxModel = ModelLoader.Load(App.Renderer, "models/BoxInterleaved.glb");
-        _arrowModel = ModelLoader.Load(App.Renderer, "models/OrientationTest.glb");
-        _coneModel = ModelLoader.Load(App.Renderer, "models/TrafficCone.glb");
-        _bumpModel = ModelLoader.Load(App.Renderer, "models/NormalTangentMirrorTest.glb");
-        _bumpModelNoTangents = ModelLoader.Load(App.Renderer, "models/NormalTangentTest.glb");
 
         sound = SoundLoader.Load(App.AudioDevice, "voice.wav");
         var crate = TextureLoader.Load(App.Renderer, "crate.png");
@@ -108,8 +84,89 @@ public sealed class SandboxLayer : Layer
                     Roughness = (float)column / (GridColumns - 1),
                     Metallic = (float)row / (GridRows - 1),
                 });
+        CreateScene();
         Log.App.Info($"{Name} attached. WASD move, F or hold right mouse to fly the camera (WASD, E/Q, Shift), Space play sound, P pause, Esc quit");
     }
+
+    /// <summary>Fills the world. Runs once: after this, the world updates and draws it all.</summary>
+    private void CreateScene()
+    {
+        _world.AddSystem(_renderSystem);
+
+        // The ground is Y = 0 and the shapes are 1 unit tall, so 0.5 stands them on it.
+        AddMesh(_grid, _unlitWhite, float3.Zero);
+        AddMesh(_sphere, _sphereHandle, new float3(-2f, 0.5f, -2f));
+        // Squashed, to test the normals: its top should be evenly lit, like a flat surface.
+        AddMesh(_sphere, _sphereHandle, new float3(-2f, 1.5f, -2f)).LocalScale = new float3(1.5f, 0.375f, 1.5f);
+        AddMesh(_cylinder, _cylinderHandle, new float3(0f, 0.5f, -2f));
+        // White, but how shiny it is follows the planks of the crate.
+        AddMesh(_sphere, _patchyMetal, new float3(0f, 1.6f, -2f));
+        // No material on purpose: this is what a forgotten one looks like.
+        AddMesh(_plane, default, new float3(4f, 0.01f, -2f));   // lifted so it doesn't flicker against the grid
+
+        // The spinning cube. SpinComponent holds the data, and SpinSystem turns the root of the entity.
+        var cube = AddMesh(_cube, _crate, new float3(2f, 0.5f, -2f));
+        cube.Entity!.AddComponent(_cubeSpin);
+        cube.Entity.AddSystem<SpinSystem>();
+
+        // A small cube in its own entity, attached to a corner of the spinning one. No code moves it: it only follows.
+        var smallCube = AddMesh(_cube, _crate, new float3(0.5f, 0.65f, 0.5f));
+        smallCube.LocalScale = new float3(0.3f, 0.3f, 0.3f);
+        smallCube.SetParent(cube);
+
+        // The leftmost one has hard pixels (Nearest); fly up close to see the difference.
+        for (int i = 0; i < 5; i++)
+            AddMesh(_cube, i == 0 ? _pixelCrate : _crate, new float3(i * 2f - 4f, 0.5f, -5f));
+
+        for (int row = 0; row < GridRows; row++)
+            for (int column = 0; column < GridColumns; column++)
+                AddMesh(_sphere, _gridMaterials[row * GridColumns + column],
+                    new float3((column - (GridColumns - 1) / 2f) * 1.2f, 2f + row * 1.2f, -7f));
+
+        // From a file, with its own red material.
+        AddModel(ModelLoader.Load(App.Renderer, "models/BoxInterleaved.glb"), new float3(-4f, 0.5f, -2f), 1f);
+
+        // Tests the node tree: every arrow should point at a small block at the edge of its side. It's about 10 units wide.
+        var arrows = AddModel(ModelLoader.Load(App.Renderer, "models/OrientationTest.glb"), new float3(3f, 1f, 1f), 0.15f);
+        arrows.Entity!.AddComponent(new SpinComponent { Speed = 0.3f });
+        arrows.Entity.AddSystem<SpinSystem>();
+
+        // Tests textures from inside the file. The cones lie down until their parent node's rotation stands them up.
+        AddModel(ModelLoader.Load(App.Renderer, "models/TrafficCone.glb"), new float3(-0.5f, 0.02f, 1.5f), 1.5f);
+
+        // Tests normal maps and tangents: real bumps next to flat squares that should look the same with a normal map.
+        var bumps = ModelLoader.Load(App.Renderer, "models/NormalTangentMirrorTest.glb");
+        AddModel(bumps, new float3(1.2f, 0.75f, 1.5f), 0.6f);
+        // The same kind of test above it, but this file has no tangents, so they're the ones we make ourselves.
+        AddModel(ModelLoader.Load(App.Renderer, "models/NormalTangentTest.glb"), new float3(1.2f, 2.15f, 1.5f), 0.6f);
+        // The first one again, mirrored by a scale of -1 on X: the real bumps are on the right now, and should still match.
+        AddModel(bumps, new float3(3.1f, 2.15f, 1.5f), 0.6f).LocalScale = new float3(-0.6f, 0.6f, 0.6f);
+    }
+
+    /// <summary>Adds an entity with one mesh to the world. The entity is in the component's Entity property.</summary>
+    private MeshComponent AddMesh(MeshHandle mesh, MaterialHandle material, float3 position)
+    {
+        var component = new MeshComponent { Mesh = mesh, Material = material, LocalPosition = position };
+        var entity = new Entity();
+        entity.AddComponent(component);
+        _world.Add(entity);
+        return component;
+    }
+
+    /// <summary>The same as AddMesh, for a loaded model.</summary>
+    private ModelComponent AddModel(Model model, float3 position, float scale)
+    {
+        var component = new ModelComponent
+        {
+            Model = model,
+            LocalTransform = new Transform { Position = position, Scale = new float3(scale, scale, scale) },
+        };
+        var entity = new Entity();
+        entity.AddComponent(component);
+        _world.Add(entity);
+        return component;
+    }
+
     public override void OnDetach() => Log.App.Info($"{Name} detached");
 
     public override void OnUpdate(float deltaTime)
@@ -164,52 +221,11 @@ public sealed class SandboxLayer : Layer
         }
     }
     
-    // The model matrix places the quad in the world (Y up, so W moves it up); the camera decides how it's seen.
     public override void OnRender(IRenderContext context)
     {
         context.BeginScene(_camera, _sun, _debugView);
 
-        // The ground is Y = 0 and the shapes are 1 unit tall, so 0.5 stands them on it.
-        context.DrawMesh(_grid, float4x4.Identity, _unlitWhite);
-        context.DrawMesh(_sphere, float4x4.CreateTranslation(-2f, 0.5f, -2f), _sphereHandle);
-        // Squashed, to test the normals: its top should be evenly lit, like a flat surface.
-        context.DrawMesh(_sphere, float4x4.CreateScale(1.5f, 0.375f, 1.5f) * float4x4.CreateTranslation(-2f, 1.5f, -2f), _sphereHandle);
-        context.DrawMesh(_cylinder, float4x4.CreateTranslation(0f, 0.5f, -2f), _cylinderHandle);
-        // White, but how shiny it is follows the planks of the crate.
-        context.DrawMesh(_sphere, float4x4.CreateTranslation(0f, 1.6f, -2f), _patchyMetal);
-
-        // From a file, with its own red material.
-        context.DrawModel(_boxModel, float4x4.CreateTranslation(-4f, 0.5f, -2f));
-        // Tests the node tree: every arrow should point at a small block at the edge of its side. It's about 10 units wide.
-        context.DrawModel(_arrowModel, float4x4.CreateScale(0.15f)
-                                       * float4x4.CreateRotationY((float)Time.TotalTime * 0.3f)
-                                       * float4x4.CreateTranslation(3f, 1f, 1f));
-        // Tests textures from inside the file. The cones lie down until their parent node's rotation stands them up.
-        context.DrawModel(_coneModel, float4x4.CreateScale(1.5f) * float4x4.CreateTranslation(-0.5f, 0.02f, 1.5f));
-
-        // Tests normal maps and tangents: real bumps next to flat squares that should look the same with a normal map.
-        context.DrawModel(_bumpModel, float4x4.CreateScale(0.6f) * float4x4.CreateTranslation(1.2f, 0.75f, 1.5f));
-        // The same kind of test above it, but this file has no tangents, so they're the ones we make ourselves.
-        context.DrawModel(_bumpModelNoTangents, float4x4.CreateScale(0.6f) * float4x4.CreateTranslation(1.2f, 2.15f, 1.5f));
-
-        // The first one again, mirrored by a scale of -1 on X: the real bumps are on the right now, and should still match.
-        context.DrawModel(_bumpModel, float4x4.CreateScale(new float3(-0.6f, 0.6f, 0.6f)) * float4x4.CreateTranslation(3.1f, 2.15f, 1.5f));
-
-        // No material on purpose: this is what a forgotten one looks like.
-        context.DrawMesh(_plane, float4x4.CreateTranslation(4f, 0.01f, -2f));   // lifted so it doesn't flicker against the grid
-
-        // One mesh, drawn many times: only the matrix differs. The first one spins (and stops while paused).
-        context.DrawMesh(_cube, _cubeRoot.WorldMatrix, _crate);
-        context.DrawMesh(_cube, _smallCubeRoot.WorldMatrix, _crate);
-        // The leftmost one has hard pixels (Nearest); fly up close to see the difference.
-        for (int i = 0; i < 5; i++)
-            context.DrawMesh(_cube, float4x4.CreateTranslation(i * 2f - 4f, 0.5f, -5f), i == 0 ? _pixelCrate : _crate);
-
-        for (int row = 0; row < GridRows; row++)
-            for (int column = 0; column < GridColumns; column++)
-                context.DrawMesh(_sphere,
-                    float4x4.CreateTranslation((column - (GridColumns - 1) / 2f) * 1.2f, 2f + row * 1.2f, -7f),
-                    _gridMaterials[row * GridColumns + column]);
+        _renderSystem.Render(context);
     }
 
     // Runs every frame: there are no panel objects to keep, you just describe what the panel looks like right now.
