@@ -32,11 +32,11 @@ public interface IRenderer : IDisposable
     /// Uploads a texture to the GPU and returns its handle. Blocks like CreateMesh, so call it at load time. The
     /// renderer owns the texture until shutdown.
     /// </summary>
-    /// <param name="pixels">RGBA, one byte each (sRGB colours), row by row from the top-left.</param>
+    /// <param name="pixels">RGBA, one byte each, row by row from the top-left.</param>
     /// <param name="width">Width in pixels.</param>
     /// <param name="height">Height in pixels.</param>
     /// <param name="name">Shown in validation messages and RenderDoc.</param>
-    /// <param name="spec">Filter and wrap mode. Leave it out for Linear and Repeat.</param>
+    /// <param name="spec">Filter, wrap mode and colour space. Leave it out for a normal colour texture.</param>
     TextureHandle CreateTexture(ReadOnlySpan<byte> pixels, int width, int height, string name, TextureSpecification spec = default);
 
     /// <summary>Copies the material into the renderer and returns its handle. The renderer owns it until shutdown.</summary>

@@ -14,6 +14,11 @@ public sealed class Material
     /// <summary>Multiplied with the texture.</summary>
     public float4 BaseColor = new float4(1f, 1f, 1f, 1f);
     public TextureHandle BaseTexture = TextureHandle.White;
+
     public float Metallic = 0f;       // 0 = plastic, wood, stone; 1 = metal
     public float Roughness = 0.5f;    // 0 = mirror, 1 = chalk
+
+    /// <summary>Multiplied with Roughness (its green) and Metallic (its blue), the way glTF packs them. Load it with
+    /// TextureColorSpace.Linear, or the values will be wrong.</summary>
+    public TextureHandle RoughnessMetallicTexture = TextureHandle.White;
 }

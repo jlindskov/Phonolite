@@ -90,11 +90,11 @@ internal sealed class VulkanUploader : IDisposable
         return gpu;
     }
     
-    public VulkanTexture UploadTexture(ReadOnlySpan<byte> pixels, int width, int height, string name)
+    public VulkanTexture UploadTexture(ReadOnlySpan<byte> pixels, int width, int height, string name, TextureSpecification spec = default)
     {
         var size = width * height * 4;
         Debug.Assert(pixels.Length == size);
-        var texture = new VulkanTexture(_context, width, height, name);
+        var texture = new VulkanTexture(_context, width, height, name, spec);
         
         using var staging = VulkanBuffer.CreateStaging(_context, (ulong)size);
         staging.Write(pixels); 

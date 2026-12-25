@@ -16,17 +16,23 @@ internal sealed class VulkanTexture : IDisposable
     private readonly VmaAllocation _allocation;
     private bool _disposed;
 
-    public VulkanTexture(VulkanContext context, int width, int height, string debugName)
+    public VulkanTexture(VulkanContext context, int width, int height, string debugName, TextureSpecification spec = default)
     {
         _context = context;
         
         MipLevels = BitOperations.Log2((uint)Math.Max(width, height)) + 1; 
         
+        var format = spec.ColorSpace switch
+        {
+            TextureColorSpace.Linear => VkFormat.R8G8B8A8UNorm,
+            _ => VkFormat.R8G8B8A8SRGB,   // _ means anything else
+        };
+        
         var result = _context.Allocator.CreateImage(
             new VkImageCreateInfo
             {
                 ImageType = VkImageType._2D,
-                Format = VkFormat.R8G8B8A8SRGB,
+                Format = format,
                 Extent = new VkExtent3D(width, height, 1),
                 MipLevels = MipLevels,
                 ArrayLayers = 1,
@@ -58,7 +64,7 @@ internal sealed class VulkanTexture : IDisposable
             {
                 Image = Image,
                 ViewType = VkImageViewType._2D,
-                Format = VkFormat.R8G8B8A8SRGB,
+                Format = format,
                 SubresourceRange = Barriers.ColorMips(0, MipLevels),
             },
             null

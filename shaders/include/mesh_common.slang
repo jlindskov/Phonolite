@@ -25,13 +25,14 @@ struct SceneData
     float3   ambient;          // offset 100, light that reaches every surface
 };
 
-// How a surface looks. Must match MaterialData in C#: 28 bytes.
+// How a surface looks. Must match MaterialData in C#: 32 bytes.
 struct Material
 {
     float4 baseColor;      // offset 0
     float  metallic;       // offset 16: 0 = not a metal, 1 = metal
     float  roughness;      // offset 20: 0 = smooth, 1 = rough
     int    textureIndex;   // offset 24: slot in textures[]
+    int    roughnessMetallicIndex;   // offset 28: slot in textures[], roughness in green and metallic in blue
 };
 
 // Different for every draw. Must match MeshPushConstants in C#: a GPU pointer is a ulong (VkDeviceAddress) there.

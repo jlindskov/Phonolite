@@ -23,7 +23,7 @@ public sealed class SandboxLayer : Layer
     private MeshHandle _grid, _cube, _sphere, _cylinder, _plane;
     private Model _boxModel = null!, _arrowModel = null!, _coneModel = null!;   // set in OnAttach
     private float cubeSpinSpeed = 1f;
-    private MaterialHandle _unlitWhite, _crate, _pixelCrate, _sphereHandle, _cylinderHandle;
+    private MaterialHandle _unlitWhite, _crate, _pixelCrate, _sphereHandle, _cylinderHandle, _patchyMetal;
 
     // Test spheres: smoother to the left, more metallic towards the top.
     private const int GridColumns = 6, GridRows = 3;
@@ -69,6 +69,9 @@ public sealed class SandboxLayer : Layer
         });
         _crate = App.Renderer.CreateMaterial(new Material { BaseTexture = crate });
         _pixelCrate = App.Renderer.CreateMaterial(new Material { BaseTexture = pixelCrate });
+        // The crate picture read as numbers instead of colours: its green is roughness, its blue is metallic.
+        var crateAsNumbers = TextureLoader.Load(App.Renderer, "crate.png", new TextureSpecification { ColorSpace = TextureColorSpace.Linear });
+        _patchyMetal = App.Renderer.CreateMaterial(new Material { RoughnessMetallicTexture = crateAsNumbers, Metallic = 1f, Roughness = 1f });
         _sphereHandle = App.Renderer.CreateMaterial(_sphereMaterial);
         _cylinderHandle = App.Renderer.CreateMaterial(_cylinderMaterial);
         for (int row = 0; row < GridRows; row++)
@@ -143,6 +146,8 @@ public sealed class SandboxLayer : Layer
         // Squashed, to test the normals: its top should be evenly lit, like a flat surface.
         context.DrawMesh(_sphere, float4x4.CreateScale(1.5f, 0.375f, 1.5f) * float4x4.CreateTranslation(-2f, 1.5f, -2f), _sphereHandle);
         context.DrawMesh(_cylinder, float4x4.CreateTranslation(0f, 0.5f, -2f), _cylinderHandle);
+        // White, but how shiny it is follows the planks of the crate.
+        context.DrawMesh(_sphere, float4x4.CreateTranslation(0f, 1.6f, -2f), _patchyMetal);
 
         // From a file, with its own red material.
         context.DrawModel(_boxModel, float4x4.CreateTranslation(-4f, 0.5f, -2f));

@@ -31,9 +31,10 @@ internal sealed class TextureSource
     public required TextureSpecification Specification { get; init; }
 }
 
-/// <param name="Material">Everything except the texture, which has no handle until it's uploaded.</param>
+/// <param name="Material">Everything except the textures, which have no handles until they're uploaded.</param>
 /// <param name="BaseTextureIndex">An index into ModelSource.Textures, or null for no texture.</param>
-internal readonly record struct MaterialSource(Material Material, int? BaseTextureIndex);
+/// <param name="RoughnessMetallicTextureIndex">The same, for roughness and metallic.</param>
+internal readonly record struct MaterialSource(Material Material, int? BaseTextureIndex, int? RoughnessMetallicTextureIndex);
 
 /// <param name="MeshIndex">An index into ModelSource.Meshes.</param>
 /// <param name="Transform">Places the part inside the model.</param>

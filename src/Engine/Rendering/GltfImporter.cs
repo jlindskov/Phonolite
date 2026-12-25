@@ -29,8 +29,10 @@ internal static class GltfImporter
         var knownTextures = new Dictionary<(int Image, TextureSpecification Spec), int>();
         foreach (var material in gltf.Materials ?? [])
         {
-            var baseTexture = ReadTexture(loader, source, knownTextures, material.PbrMetallicRoughness?.BaseColorTexture, path);
-            source.Materials.Add(new MaterialSource(ReadMaterial(material), baseTexture));
+            var pbr = material.PbrMetallicRoughness;
+            var baseTexture = ReadTexture(loader, source, knownTextures, pbr?.BaseColorTexture, TextureColorSpace.Srgb, path);
+            var roughnessMetallicTexture = ReadTexture(loader, source, knownTextures, pbr?.MetallicRoughnessTexture, TextureColorSpace.Linear, path);
+            source.Materials.Add(new MaterialSource(ReadMaterial(material), baseTexture, roughnessMetallicTexture));
         }
         int defaultMaterial = source.Materials.Count;   // added below, but only if a part needs it
 
@@ -51,7 +53,7 @@ internal static class GltfImporter
 
                 // A part without a material gets glTF's default one, which is a material with nothing filled in.
                 if (primitive.Material is null && source.Materials.Count == defaultMaterial)
-                    source.Materials.Add(new MaterialSource(ReadMaterial(new GltfMaterial()), null));
+                    source.Materials.Add(new MaterialSource(ReadMaterial(new GltfMaterial()), null, null));
             }
         }
 
@@ -124,7 +126,8 @@ internal static class GltfImporter
     /// texture is an image (the picture) plus a sampler (how to read it).
     /// </summary>
     private static int? ReadTexture(GltfLoader loader, ModelSource source,
-        Dictionary<(int Image, TextureSpecification Spec), int> knownTextures, TextureInfo? info, string path)
+        Dictionary<(int Image, TextureSpecification Spec), int> knownTextures, TextureInfo? info,
+        TextureColorSpace colorSpace, string path)
     {
         if (info is null)
             return null;
@@ -140,6 +143,7 @@ internal static class GltfImporter
             Log.Core.Warning($"Model '{path}': a texture uses UV set {info.TexCoord}, but only set 0 is read");
 
         var spec = ReadSampler(texture.Sampler is { } samplerIndex ? gltf.Samplers[samplerIndex] : new Sampler());
+        spec = spec with { ColorSpace = colorSpace };   // not in the file: what the texture is used for decides it
         if (knownTextures.TryGetValue((imageIndex, spec), out int known))
             return known;
 

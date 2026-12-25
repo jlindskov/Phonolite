@@ -37,9 +37,12 @@ float4 fragmentMain(VSOutput input) : SV_Target
 {
     Material material = pc.materials[pc.materialIndex];
     float3 baseColor = getBaseColor(material, input);
-    float metallic = saturate(material.metallic);
+
+    Sampler2D roughnessMetallic = textures[material.roughnessMetallicIndex];
+    float4 roughnessMetallicValue = roughnessMetallic.Sample(input.uv);
+    float metallic = saturate(material.metallic * roughnessMetallicValue.b);
     // At 0 the highlight is infinitely small and bright, which can't be drawn.
-    float roughness = clamp(material.roughness, 0.045, 1.0);
+    float roughness = clamp(material.roughness * roughnessMetallicValue.g, 0.045, 1.0);
 
     // Blending between vertices makes normals slightly too short, so make the length 1 again.
     float3 normal = normalize(input.normal);

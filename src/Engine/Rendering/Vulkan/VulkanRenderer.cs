@@ -278,7 +278,7 @@ internal sealed class VulkanRenderer : IRenderer, IImGuiRenderer
 
     public TextureHandle CreateTexture(ReadOnlySpan<byte> pixels, int width, int height, string name, TextureSpecification spec = default)
     {
-        var texture = _uploader.UploadTexture(pixels, width, height, name);
+        var texture = _uploader.UploadTexture(pixels, width, height, name, spec);
         int id = _bindlessTextures.Register(texture, spec);
         _textures.Add(texture);
         return new TextureHandle(id);
