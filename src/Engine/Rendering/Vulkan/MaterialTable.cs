@@ -42,6 +42,7 @@ internal sealed class MaterialTable
             Roughness = material.Roughness,
             TextureIndex = material.BaseTexture.Id,
             RoughnessMetallicIndex = material.RoughnessMetallicTexture.Id,
+            NormalIndex = material.NormalTexture.Id,
         };
         
         _shaderData[handle.Id] =  material.Shader;

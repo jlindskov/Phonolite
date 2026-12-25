@@ -34,7 +34,9 @@ internal sealed class TextureSource
 /// <param name="Material">Everything except the textures, which have no handles until they're uploaded.</param>
 /// <param name="BaseTextureIndex">An index into ModelSource.Textures, or null for no texture.</param>
 /// <param name="RoughnessMetallicTextureIndex">The same, for roughness and metallic.</param>
-internal readonly record struct MaterialSource(Material Material, int? BaseTextureIndex, int? RoughnessMetallicTextureIndex);
+/// <param name="NormalTextureIndex">The same, for the normal map.</param>
+internal readonly record struct MaterialSource(Material Material, int? BaseTextureIndex, int? RoughnessMetallicTextureIndex,
+    int? NormalTextureIndex);
 
 /// <param name="MeshIndex">An index into ModelSource.Meshes.</param>
 /// <param name="Transform">Places the part inside the model.</param>

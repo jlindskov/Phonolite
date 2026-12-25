@@ -4,7 +4,7 @@ using Brutal.Numerics;
 namespace Phonolite.Rendering.Vulkan;
 
 /// <summary>
-/// One material as the shader reads it. Must match Material in shaders/include/mesh_common.slang field for field. 32 bytes: every
+/// One material as the shader reads it. Must match Material in shaders/include/mesh_common.slang field for field. 36 bytes: every
 /// field is 4 bytes or made of 4-byte floats, so there's no padding, also not between materials in the array.
 /// </summary>
 [StructLayout(LayoutKind.Sequential)]
@@ -15,4 +15,5 @@ internal struct MaterialData
     public float Roughness;    // offset 20
     public int TextureIndex;   // offset 24: slot in the bindless array
     public int RoughnessMetallicIndex;   // offset 28: also a slot
+    public int NormalIndex;   // offset 32: also a slot
 }

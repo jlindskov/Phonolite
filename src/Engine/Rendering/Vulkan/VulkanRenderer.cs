@@ -23,6 +23,7 @@ internal sealed class VulkanRenderer : IRenderer, IImGuiRenderer
     private readonly VulkanBindlessTextures _bindlessTextures;
     private readonly VulkanTexture _defaultTexture;   // slot 0
     private readonly VulkanTexture _whiteTexture;     // slot 1, TextureHandle.White
+    private readonly VulkanTexture _normalTexture;     // slot 2, TextureHandle.FlatNormal
     private readonly MaterialTable _materials = new();
     private readonly VulkanPipeline _litPipeline;
     private readonly VulkanPipeline _unlitPipeline;
@@ -81,6 +82,14 @@ internal sealed class VulkanRenderer : IRenderer, IImGuiRenderer
         _whiteTexture = _uploader.UploadTexture([255, 255, 255, 255], 1, 1, "White texture");
         slot = _bindlessTextures.Register(_whiteTexture);
         Debug.Assert(slot == TextureHandle.White.Id, "The white texture must be in TextureHandle.White's slot");
+        
+        _normalTexture = _uploader.UploadTexture([128, 128, 255, 255], 1, 1, "Normal Default texture", new TextureSpecification()
+        {
+            ColorSpace = TextureColorSpace.Linear,
+        });
+        
+        slot = _bindlessTextures.Register(_normalTexture);
+        Debug.Assert(slot == TextureHandle.FlatNormal.Id, "The flat normal texture must be in TextureHandle.FlatNormal's slot");
 
         // Added first, so it gets Id 0: what a draw uses when it has no material of its own.
         _materials.Add(new Material { BaseTexture = default });
@@ -303,6 +312,7 @@ internal sealed class VulkanRenderer : IRenderer, IImGuiRenderer
             texture.Dispose();
         _defaultTexture.Dispose();
         _whiteTexture.Dispose();
+        _normalTexture.Dispose();
 
         _litPipeline.Dispose();
         _unlitPipeline.Dispose();

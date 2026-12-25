@@ -32,7 +32,10 @@ internal static class GltfImporter
             var pbr = material.PbrMetallicRoughness;
             var baseTexture = ReadTexture(loader, source, knownTextures, pbr?.BaseColorTexture, TextureColorSpace.Srgb, path);
             var roughnessMetallicTexture = ReadTexture(loader, source, knownTextures, pbr?.MetallicRoughnessTexture, TextureColorSpace.Linear, path);
-            source.Materials.Add(new MaterialSource(ReadMaterial(material), baseTexture, roughnessMetallicTexture));
+            // BRUTAL has a class of its own for normal maps, because they also have a strength (Scale). We don't read that yet.
+            var normalInfo = material.NormalTexture is { } map ? new TextureInfo { Index = map.Index, TexCoord = map.TexCoord } : null;
+            var normalTexture = ReadTexture(loader, source, knownTextures, normalInfo, TextureColorSpace.Linear, path);
+            source.Materials.Add(new MaterialSource(ReadMaterial(material), baseTexture, roughnessMetallicTexture, normalTexture));
         }
         int defaultMaterial = source.Materials.Count;   // added below, but only if a part needs it
 
@@ -53,7 +56,7 @@ internal static class GltfImporter
 
                 // A part without a material gets glTF's default one, which is a material with nothing filled in.
                 if (primitive.Material is null && source.Materials.Count == defaultMaterial)
-                    source.Materials.Add(new MaterialSource(ReadMaterial(new GltfMaterial()), null, null));
+                    source.Materials.Add(new MaterialSource(ReadMaterial(new GltfMaterial()), null, null, null));
             }
         }
 

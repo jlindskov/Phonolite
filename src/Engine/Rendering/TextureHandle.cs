@@ -9,5 +9,8 @@ public readonly record struct TextureHandle(int Id)
 {
     /// <summary>Plain white: what a material uses when it only has a colour. The renderer keeps it in slot 1.</summary>
     public static readonly TextureHandle White = new(1);
+
+    /// <summary>A normal map without any tilt: what a material uses when it has none of its own. Slot 2.</summary>
+    public static readonly TextureHandle FlatNormal = new(2);
 }
 

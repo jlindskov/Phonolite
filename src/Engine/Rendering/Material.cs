@@ -21,4 +21,8 @@ public sealed class Material
     /// <summary>Multiplied with Roughness (its green) and Metallic (its blue), the way glTF packs them. Load it with
     /// TextureColorSpace.Linear, or the values will be wrong.</summary>
     public TextureHandle RoughnessMetallicTexture = TextureHandle.White;
+
+    /// <summary>Small tilts per pixel, so a flat surface is lit as if it had bumps. Load it with TextureColorSpace.Linear.
+    /// It needs a mesh with tangents that follow the picture.</summary>
+    public TextureHandle NormalTexture = TextureHandle.FlatNormal;
 }

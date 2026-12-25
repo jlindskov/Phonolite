@@ -51,6 +51,18 @@ float4 fragmentMain(VSOutput input) : SV_Target
     // Blending between vertices makes normals slightly too short, so make the length 1 again.
     float3 normal = normalize(input.normal);
 
+    // The normal map: a small tilt per pixel. Colours go from 0 to 1 and directions from -1 to 1, so stretch it back.
+    float3 tilt = textures[material.normalIndex].Sample(input.uv).rgb * 2.0 - 1.0;
+
+    // Which way the picture's right and up point on this surface. Blending between vertices can bend the tangent towards
+    // the normal, so take that part out again. w is -1 where the picture is mirrored, and then up is the other way.
+    float3 tangent = normalize(input.tangent.xyz);
+    tangent = normalize(tangent - normal * dot(tangent, normal));
+    float3 bitangent = cross(normal, tangent) * input.tangent.w;
+
+    // Go right by the red, up by the green and straight out by the blue. That's the new normal.
+    normal = normalize(tangent * tilt.x + bitangent * tilt.y + normal * tilt.z);
+
     // A direction goes from -1 to 1 and a colour from 0 to 1, so halve it and move it up.
     if (pc.scene.debugView == DEBUG_VIEW_NORMALS)
         return float4(normal * 0.5 + 0.5, 1.0);
