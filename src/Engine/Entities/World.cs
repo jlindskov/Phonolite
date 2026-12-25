@@ -1,17 +1,25 @@
+using System.Runtime.InteropServices;
+
 namespace Phonolite.Entities;
 
 public sealed class World
 {
-    private List<Entity> Entities { get;} = new();
+    private readonly List<Entity> _entities = new();
     private List<WorldSystem> Systems { get;} = new();
 
-    // Add and Remove can be called by a system while Update loops over Entities, so they only write down what should
+    // Add and Remove can be called by a system while Update loops over the entities, so they only write down what should
     // happen. An entity is in one of these lists only while it waits.
     private readonly List<Entity> _toAdd = new();
     private readonly List<Entity> _toRemove = new();
 
     private readonly List<Entity> _sorted = new();   // only used while sorting, kept so it doesn't allocate each time
     private bool _orderChanged;
+
+    /// <summary>
+    /// The active entities, attached ones after their parent. A span, so looping over it every frame doesn't allocate.
+    /// Add and Remove are safe while looping, because they wait for the next Update.
+    /// </summary>
+    public ReadOnlySpan<Entity> Entities => CollectionsMarshal.AsSpan(_entities);
 
     /// <summary>The entity becomes active at the start of the next Update.</summary>
     public void Add(Entity entity)
@@ -62,7 +70,7 @@ public sealed class World
             index++;
 
         system.World = this; 
-        foreach (var entity in Entities)
+        foreach (var entity in _entities)
         {
             entity.RegisterAllWith(system);
         }
@@ -77,7 +85,7 @@ public sealed class World
                 return;
             }
 
-            foreach (var entity in Entities)
+            foreach (var entity in _entities)
             {
                 entity.UnregisterAllWith(Systems[indexToRemove]);
             }
@@ -135,15 +143,15 @@ public sealed class World
     private void SortParentsFirst()
     {
         _orderChanged = false;
-        foreach (var entity in Entities)
+        foreach (var entity in _entities)
             entity.IsSorted = false;
 
         _sorted.Clear();
-        foreach (var entity in Entities)
+        foreach (var entity in _entities)
             AddAfterParent(entity);
 
-        Entities.Clear();
-        Entities.AddRange(_sorted);
+        _entities.Clear();
+        _entities.AddRange(_sorted);
         _sorted.Clear();
     }
 
@@ -161,7 +169,7 @@ public sealed class World
 
     private void Activate(Entity entity)
     {
-        Entities.Add(entity);
+        _entities.Add(entity);
         entity.IsActive = true;
         _orderChanged = true;
 
@@ -175,14 +183,14 @@ public sealed class World
             entity.UnregisterAllWith(system);
 
         entity.DetachFromOtherEntities();
-        Entities.Remove(entity);
+        _entities.Remove(entity);
         entity.IsActive = false;
         entity.World = null;
     }
 
     private void RunStage(UpdateStage stage, float deltaTime)
     {
-        foreach (var entity in Entities)
+        foreach (var entity in _entities)
         {
             entity.UpdateSystems(stage, deltaTime);
         }

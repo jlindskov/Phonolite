@@ -1,10 +1,18 @@
+using System.Runtime.InteropServices;
+
 namespace Phonolite.Entities;
 
 public sealed class Entity
 {
-    private List<Component> Components { get; }
+    private readonly List<Component> _components = new();
     private List<EntitySystem> Systems { get; }
     
+    /// <summary>Only for people, in the scene panel. Several entities can have the same one.</summary>
+    public string Name { get; set; } = "Entity";
+
+    /// <summary>A span, so looping over it every frame doesn't allocate. Don't add or remove components while looping.</summary>
+    public ReadOnlySpan<Component> Components => CollectionsMarshal.AsSpan(_components);
+
     /// <summary>The world it was added to. Set right away, even while the entity still waits to become active.</summary>
     public World? World { get; internal set; }
 
@@ -22,7 +30,6 @@ public sealed class Entity
 
     public Entity()
     {
-        Components = new List<Component>();
         Systems = new List<EntitySystem>(); 
     }
 
@@ -32,7 +39,7 @@ public sealed class Entity
             throw new InvalidOperationException($"{component.GetType().Name} already belongs to an entity.");
 
         component.Entity = this;
-        Components.Add(component);
+        _components.Add(component);
         (component as SpatialComponent)?.JoinEntity();   // before the systems hear about it, so its place is right
 
         foreach (var system in Systems)
@@ -45,7 +52,7 @@ public sealed class Entity
     
     public bool RemoveComponent(Component component)
     {
-        int indexToRemove = Components.IndexOf(component);
+        int indexToRemove = _components.IndexOf(component);
         if (indexToRemove == -1)
         {
             return false;
@@ -58,8 +65,8 @@ public sealed class Entity
             World?.UnregisterComponent(component);
         
         (component as SpatialComponent)?.LeaveEntity();
-        Components[indexToRemove].Entity = null;
-        Components.RemoveAt(indexToRemove);
+        _components[indexToRemove].Entity = null;
+        _components.RemoveAt(indexToRemove);
         
         return true;
     }
@@ -67,7 +74,7 @@ public sealed class Entity
     public bool TryGetComponent<T>(out T? component) where T : Component
     { 
         component = null;
-        foreach (var comp in Components)
+        foreach (var comp in _components)
         {
             if (comp is T comp1)
             {
@@ -92,7 +99,7 @@ public sealed class Entity
             index++;
         Systems.Insert(index, system);
 
-        foreach (var component in Components)
+        foreach (var component in _components)
         {
             system.RegisterComponent(component);
         }
@@ -109,7 +116,7 @@ public sealed class Entity
             return false;
         }
 
-        foreach (var component in Components)
+        foreach (var component in _components)
         {
             Systems[indexToRemove].UnregisterComponent(component);
         }
@@ -136,20 +143,20 @@ public sealed class Entity
     internal void DetachFromOtherEntities()
     {
         var parent = RootSpatial?.Parent;
-        foreach (var component in Components)
+        foreach (var component in _components)
             (component as SpatialComponent)?.HandOverOtherEntities(parent);
         RootSpatial?.Attach(null, keepWorldPlace: true);
     }
     
     internal void RegisterAllWith(WorldSystem system)
     {
-        foreach (var component in Components)
+        foreach (var component in _components)
             system.RegisterComponent(component);
     }
     
     internal void UnregisterAllWith(WorldSystem system)
     {
-        foreach (var component in Components)
+        foreach (var component in _components)
             system.UnregisterComponent(component);
     }
 }

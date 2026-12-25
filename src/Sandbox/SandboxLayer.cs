@@ -21,7 +21,7 @@ public sealed class SandboxLayer : Layer
 
     private readonly World _world = new();
     private readonly RenderWorldSystem _renderSystem = new();   // draws everything in the world, from OnRender
-    private readonly SpinComponent _cubeSpin = new();           // kept for its slider
+    private readonly ScenePanel _scenePanel = new();
     private readonly MoveComponent _playerMove = new();         // kept so the keyboard can steer it
 
     private MaterialHandle _unlitWhite, _crate, _pixelCrate, _sphereHandle, _cylinderHandle, _patchyMetal;
@@ -33,12 +33,6 @@ public sealed class SandboxLayer : Layer
     // Kept, unlike the others, so the Materials panel can change them.
     private readonly Material _sphereMaterial = new() { BaseColor = new float4(0.8f, 0.1f, 0.1f, 1f) };
     private readonly Material _cylinderMaterial = new() { BaseColor = new float4(0.1f, 0.3f, 0.8f, 1f) };
-
-    // The angles are kept for the sliders, because a rotation can't be split back into them reliably.
-    // These make it shine along (-0.5, -1, -0.3): from the right, high up and a little behind you.
-    private readonly DirectionalLightComponent _sun = new();
-    private float _sunYaw = MathF.Atan2(0.5f, 0.3f);
-    private float _sunPitch = -MathF.Atan2(1f, MathF.Sqrt(0.5f * 0.5f + 0.3f * 0.3f));
 
     private bool _useSceneCamera;
 
@@ -99,32 +93,32 @@ public sealed class SandboxLayer : Layer
     {
         _world.AddSystem(_renderSystem);
 
-        AddEntity(_sun);
-        TurnSun();
+        // From the right, high up and a little behind you. Only its rotation matters, not its place.
+        AddEntity("Sun", new DirectionalLightComponent { LocalRotation = ScenePanel.FromAngles(new float3(-59.75f, 59f, 0f)) });
 
         // The ground is Y = 0 and the shapes are 1 unit tall, so 0.5 stands them on it.
-        AddMesh(_grid, _unlitWhite, float3.Zero);
-        AddMesh(_sphere, _sphereHandle, new float3(-2f, 0.5f, -2f));
+        AddMesh("Ground", _grid, _unlitWhite, float3.Zero);
+        AddMesh("Red sphere", _sphere, _sphereHandle, new float3(-2f, 0.5f, -2f));
         // Squashed, to test the normals: its top should be evenly lit, like a flat surface.
-        AddMesh(_sphere, _sphereHandle, new float3(-2f, 1.5f, -2f)).LocalScale = new float3(1.5f, 0.375f, 1.5f);
-        AddMesh(_cylinder, _cylinderHandle, new float3(0f, 0.5f, -2f));
+        AddMesh("Squashed sphere", _sphere, _sphereHandle, new float3(-2f, 1.5f, -2f)).LocalScale = new float3(1.5f, 0.375f, 1.5f);
+        AddMesh("Cylinder", _cylinder, _cylinderHandle, new float3(0f, 0.5f, -2f));
         // White, but how shiny it is follows the planks of the crate.
-        AddMesh(_sphere, _patchyMetal, new float3(0f, 1.6f, -2f));
+        AddMesh("Patchy sphere", _sphere, _patchyMetal, new float3(0f, 1.6f, -2f));
         // No material on purpose: this is what a forgotten one looks like.
-        AddMesh(_plane, default, new float3(4f, 0.01f, -2f));   // lifted so it doesn't flicker against the grid
+        AddMesh("Plane without material", _plane, default, new float3(4f, 0.01f, -2f));   // lifted so it doesn't flicker against the grid
 
         // The spinning cube. SpinComponent holds the data, and SpinSystem turns the root of the entity.
-        var cube = AddMesh(_cube, _crate, new float3(2f, 0.5f, -2f));
-        cube.Entity!.AddComponent(_cubeSpin);
+        var cube = AddMesh("Spinning cube", _cube, _crate, new float3(2f, 0.5f, -2f));
+        cube.Entity!.AddComponent(new SpinComponent());
         cube.Entity.AddSystem<SpinSystem>();
 
         // A small cube in its own entity, attached to a corner of the spinning one. No code moves it: it only follows.
-        var smallCube = AddMesh(_cube, _crate, new float3(0.5f, 0.65f, 0.5f));
+        var smallCube = AddMesh("Small cube", _cube, _crate, new float3(0.5f, 0.65f, 0.5f));
         smallCube.LocalScale = new float3(0.3f, 0.3f, 0.3f);
         smallCube.SetParent(cube);
 
         // The cube you steer with WASD. It has the cylinder's material, so its colour changes with it.
-        var player = AddMesh(_cube, _cylinderHandle, new float3(-2f, 0.25f, 1f));
+        var player = AddMesh("Player", _cube, _cylinderHandle, new float3(-2f, 0.25f, 1f));
         player.LocalScale = new float3(0.5f, 0.5f, 0.5f);
         player.Entity!.AddComponent(_playerMove);
         player.Entity.AddSystem<MoveSystem>();
@@ -136,70 +130,67 @@ public sealed class SandboxLayer : Layer
             LocalPosition = player.LocalPosition + follow.Offset,
             LocalRotation = floatQuat.CreateFromAxisAngle(float3.UnitX, -0.3f),   // slightly down, towards the cube
         };
-        var cameraEntity = AddEntity(camera);
+        var cameraEntity = AddEntity("Follow camera", camera);
         cameraEntity.AddComponent(follow);
         cameraEntity.AddSystem<FollowSystem>();
 
         // The leftmost one has hard pixels (Nearest); fly up close to see the difference.
         for (int i = 0; i < 5; i++)
-            AddMesh(_cube, i == 0 ? _pixelCrate : _crate, new float3(i * 2f - 4f, 0.5f, -5f));
+            AddMesh($"Crate {i + 1}", _cube, i == 0 ? _pixelCrate : _crate, new float3(i * 2f - 4f, 0.5f, -5f));
 
         for (int row = 0; row < GridRows; row++)
             for (int column = 0; column < GridColumns; column++)
-                AddMesh(_sphere, _gridMaterials[row * GridColumns + column],
+                AddMesh($"Gold sphere {row + 1}-{column + 1}", _sphere, _gridMaterials[row * GridColumns + column],
                     new float3((column - (GridColumns - 1) / 2f) * 1.2f, 2f + row * 1.2f, -7f));
 
         // From a file, with its own red material.
-        AddModel(ModelLoader.Load(App.Renderer, "models/BoxInterleaved.glb"), new float3(-4f, 0.5f, -2f), 1f);
+        AddModel("Red box", ModelLoader.Load(App.Renderer, "models/BoxInterleaved.glb"), new float3(-4f, 0.5f, -2f), 1f);
 
         // Tests the node tree: every arrow should point at a small block at the edge of its side. It's about 10 units wide.
-        var arrows = AddModel(ModelLoader.Load(App.Renderer, "models/OrientationTest.glb"), new float3(3f, 1f, 1f), 0.15f);
+        var arrows = AddModel("Arrows", ModelLoader.Load(App.Renderer, "models/OrientationTest.glb"), new float3(3f, 1f, 1f), 0.15f);
         arrows.Entity!.AddComponent(new SpinComponent { Speed = 0.3f });
         arrows.Entity.AddSystem<SpinSystem>();
 
         // Tests textures from inside the file. The cones lie down until their parent node's rotation stands them up.
-        AddModel(ModelLoader.Load(App.Renderer, "models/TrafficCone.glb"), new float3(-0.5f, 0.02f, 1.5f), 1.5f);
+        AddModel("Traffic cones", ModelLoader.Load(App.Renderer, "models/TrafficCone.glb"), new float3(-0.5f, 0.02f, 1.5f), 1.5f);
 
         // Tests normal maps and tangents: real bumps next to flat squares that should look the same with a normal map.
         var bumps = ModelLoader.Load(App.Renderer, "models/NormalTangentMirrorTest.glb");
-        AddModel(bumps, new float3(1.2f, 0.75f, 1.5f), 0.6f);
+        AddModel("Bumps", bumps, new float3(1.2f, 0.75f, 1.5f), 0.6f);
         // The same kind of test above it, but this file has no tangents, so they're the ones we make ourselves.
-        AddModel(ModelLoader.Load(App.Renderer, "models/NormalTangentTest.glb"), new float3(1.2f, 2.15f, 1.5f), 0.6f);
+        AddModel("Bumps, our tangents", ModelLoader.Load(App.Renderer, "models/NormalTangentTest.glb"), new float3(1.2f, 2.15f, 1.5f), 0.6f);
         // The first one again, mirrored by a scale of -1 on X: the real bumps are on the right now, and should still match.
-        AddModel(bumps, new float3(3.1f, 2.15f, 1.5f), 0.6f).LocalScale = new float3(-0.6f, 0.6f, 0.6f);
+        AddModel("Bumps, mirrored", bumps, new float3(3.1f, 2.15f, 1.5f), 0.6f).LocalScale = new float3(-0.6f, 0.6f, 0.6f);
     }
 
     /// <summary>Adds an entity with one mesh to the world. The entity is in the component's Entity property.</summary>
-    private MeshComponent AddMesh(MeshHandle mesh, MaterialHandle material, float3 position)
+    private MeshComponent AddMesh(string name, MeshHandle mesh, MaterialHandle material, float3 position)
     {
         var component = new MeshComponent { Mesh = mesh, Material = material, LocalPosition = position };
-        AddEntity(component);
+        AddEntity(name, component);
         return component;
     }
 
     /// <summary>The same as AddMesh, for a loaded model.</summary>
-    private ModelComponent AddModel(Model model, float3 position, float scale)
+    private ModelComponent AddModel(string name, Model model, float3 position, float scale)
     {
         var component = new ModelComponent
         {
             Model = model,
             LocalTransform = new Transform { Position = position, Scale = new float3(scale, scale, scale) },
         };
-        AddEntity(component);
+        AddEntity(name, component);
         return component;
     }
 
     /// <summary>Adds an entity to the world, with this component as its root.</summary>
-    private Entity AddEntity(SpatialComponent root)
+    private Entity AddEntity(string name, SpatialComponent root)
     {
-        var entity = new Entity();
+        var entity = new Entity { Name = name };
         entity.AddComponent(root);
         _world.Add(entity);
         return entity;
     }
-
-    // Pitch first, then yaw: the same order as the fly camera.
-    private void TurnSun() => _sun.LocalRotation = floatQuat.CreateFromYawPitchRoll(_sunYaw, _sunPitch, 0f);
 
     public override void OnDetach() => Log.App.Info($"{Name} detached");
 
@@ -289,14 +280,6 @@ public sealed class SandboxLayer : Layer
             ImGui.SliderFloat("Shift multiplier"u8, ref _cameraController.FastMultiplier, 1f, 10f);
             ImGui.SliderFloat("Sensitivity"u8, ref _cameraController.Sensitivity, 0.0005f, 0.01f, "%.4f"u8);
 
-            ImGui.SeparatorText("Light"u8);
-            if (ImGui.SliderAngle("Sun yaw"u8, ref _sunYaw, -180f, 180f)
-                | ImGui.SliderAngle("Sun pitch"u8, ref _sunPitch, -90f, 90f))
-                TurnSun();
-            ImGui.ColorEdit3("Colour"u8, ref _sun.Color);
-            ImGui.SliderFloat("Intensity"u8, ref _sun.Intensity, 0f, 10f);
-            ImGui.ColorEdit3("Ambient"u8, ref _sun.Ambient);
-
             ImGui.SeparatorText("Debug view"u8);
             if (ImGui.RadioButton("Off"u8, _debugView == DebugView.None)) _debugView = DebugView.None;
             ImGui.SameLine();
@@ -322,11 +305,11 @@ public sealed class SandboxLayer : Layer
                 Time.TimeScale = timeScale;
 
             ImGui.SeparatorText("Testing"u8);
-            ImGui.SliderFloat("Cube Spin"u8, ref _cubeSpin.Speed, 0f, 50f);
-
             ImGui.Checkbox("Show ImGui demo"u8, ref _showImGuiDemo);
         }
         ImGui.End();   // always, even when Begin returned false (collapsed)
+
+        _scenePanel.Draw(_world);
 
         if (_showImGuiDemo)
             ImGui.ShowDemoWindow(ref _showImGuiDemo);
