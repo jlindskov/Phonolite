@@ -24,10 +24,18 @@ public sealed class SandboxLayer : Layer
     private MeshHandle _grid, _cube, _sphere, _cylinder, _plane;
     private Model _boxModel = null!, _arrowModel = null!, _coneModel = null!, _bumpModel = null!, _bumpModelNoTangents = null!;   // set in OnAttach
 
-    // The spinning cube: the component holds the data, and a SpinSystem on the entity turns it.
+    // The spinning cube: SpinComponent holds the data, and a SpinSystem on the entity turns its root (_cubeRoot).
     private readonly World _world = new();
     private readonly Entity _cubeEntity = new();
+    private readonly SpatialComponent _cubeRoot = new() { LocalPosition = new float3(2f, 0.5f, -2f) };
     private readonly SpinComponent _cubeSpin = new();
+
+    // A small cube in its own entity, attached to a corner of the spinning one. No code moves it: it only follows.
+    private readonly Entity _smallCubeEntity = new();
+    private readonly SpatialComponent _smallCubeRoot = new()
+    {
+        LocalTransform = new Transform { Position = new float3(0.5f, 0.65f, 0.5f), Scale = new float3(0.3f, 0.3f, 0.3f) },
+    };
 
     private MaterialHandle _unlitWhite, _crate, _pixelCrate, _sphereHandle, _cylinderHandle, _patchyMetal;
 
@@ -57,9 +65,14 @@ public sealed class SandboxLayer : Layer
     {
         _cameraController = new FlyCameraController(_camera);
 
+        _cubeEntity.AddComponent(_cubeRoot);
         _cubeEntity.AddComponent(_cubeSpin);
         _cubeEntity.AddSystem<SpinSystem>();
         _world.Add(_cubeEntity);
+
+        _smallCubeEntity.AddComponent(_smallCubeRoot);
+        _smallCubeRoot.SetParent(_cubeRoot);
+        _world.Add(_smallCubeEntity);
         
         _grid = Primitives.CreateGrid(App.Renderer);
         _cube = Primitives.CreateCube(App.Renderer);
@@ -186,7 +199,8 @@ public sealed class SandboxLayer : Layer
         context.DrawMesh(_plane, float4x4.CreateTranslation(4f, 0.01f, -2f));   // lifted so it doesn't flicker against the grid
 
         // One mesh, drawn many times: only the matrix differs. The first one spins (and stops while paused).
-        context.DrawMesh(_cube, float4x4.CreateRotationY(_cubeSpin.Angle) * float4x4.CreateTranslation(2f, 0.5f, -2f), _crate);
+        context.DrawMesh(_cube, _cubeRoot.WorldMatrix, _crate);
+        context.DrawMesh(_cube, _smallCubeRoot.WorldMatrix, _crate);
         // The leftmost one has hard pixels (Nearest); fly up close to see the difference.
         for (int i = 0; i < 5; i++)
             context.DrawMesh(_cube, float4x4.CreateTranslation(i * 2f - 4f, 0.5f, -5f), i == 0 ? _pixelCrate : _crate);

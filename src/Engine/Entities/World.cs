@@ -10,6 +10,9 @@ public sealed class World
     private readonly List<Entity> _toAdd = new();
     private readonly List<Entity> _toRemove = new();
 
+    private readonly List<Entity> _sorted = new();   // only used while sorting, kept so it doesn't allocate each time
+    private bool _orderChanged;
+
     /// <summary>The entity becomes active at the start of the next Update.</summary>
     public void Add(Entity entity)
     {
@@ -36,6 +39,7 @@ public sealed class World
         // Added and removed before it became active: no world system ever hears about it.
         if (_toAdd.Remove(entity))
         {
+            entity.DetachFromOtherEntities();
             entity.World = null;
             return;
         }
@@ -119,12 +123,47 @@ public sealed class World
             _toAdd.RemoveAt(0);
             Activate(entity);
         }
+
+        if (_orderChanged)
+            SortParentsFirst();
+    }
+
+    /// <summary>Called when an entity is attached to another one, or let go. Takes effect in the next Update.</summary>
+    internal void EntityOrderChanged() => _orderChanged = true;
+
+    // An attached entity must update after its parent, or it would be one frame behind. The rest keep their order.
+    private void SortParentsFirst()
+    {
+        _orderChanged = false;
+        foreach (var entity in Entities)
+            entity.IsSorted = false;
+
+        _sorted.Clear();
+        foreach (var entity in Entities)
+            AddAfterParent(entity);
+
+        Entities.Clear();
+        Entities.AddRange(_sorted);
+        _sorted.Clear();
+    }
+
+    private void AddAfterParent(Entity entity)
+    {
+        if (entity.IsSorted)
+            return;
+        entity.IsSorted = true;
+
+        // A parent that isn't active here isn't updated by us, so there's nothing to wait for.
+        if (entity.ParentEntity is { IsActive: true } parent && parent.World == this)
+            AddAfterParent(parent);
+        _sorted.Add(entity);
     }
 
     private void Activate(Entity entity)
     {
         Entities.Add(entity);
         entity.IsActive = true;
+        _orderChanged = true;
 
         foreach (var system in Systems)
             entity.RegisterAllWith(system);
@@ -135,6 +174,7 @@ public sealed class World
         foreach (var system in Systems)
             entity.UnregisterAllWith(system);
 
+        entity.DetachFromOtherEntities();
         Entities.Remove(entity);
         entity.IsActive = false;
         entity.World = null;

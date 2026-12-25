@@ -1,8 +1,9 @@
+using Brutal.Numerics;
 using Phonolite.Entities;
 
 namespace Phonolite.Sandbox;
 
-/// <summary>Turns every SpinComponent on its entity.</summary>
+/// <summary>Turns the root of its entity, and with it everything that's attached.</summary>
 public sealed class SpinSystem : EntitySystem
 {
     private readonly List<SpinComponent> _spins = new();
@@ -23,6 +24,10 @@ public sealed class SpinSystem : EntitySystem
     {
         // Wrapped at a full turn, so the number stays small and precise.
         foreach (var spin in _spins)
+        {
             spin.Angle = (spin.Angle + spin.Speed * deltaTime) % MathF.Tau;
+            if (spin.Entity?.RootSpatial is { } root)
+                root.LocalRotation = floatQuat.CreateFromAxisAngle(float3.UnitY, spin.Angle);
+        }
     }
 }
