@@ -25,6 +25,7 @@ public sealed class SandboxLayer : Layer
     private Model _boxModel = null!, _arrowModel = null!, _coneModel = null!, _bumpModel = null!, _bumpModelNoTangents = null!;   // set in OnAttach
 
     // The spinning cube: the component holds the data, and a SpinSystem on the entity turns it.
+    private readonly World _world = new();
     private readonly Entity _cubeEntity = new();
     private readonly SpinComponent _cubeSpin = new();
 
@@ -58,6 +59,7 @@ public sealed class SandboxLayer : Layer
 
         _cubeEntity.AddComponent(_cubeSpin);
         _cubeEntity.AddSystem<SpinSystem>();
+        _world.Add(_cubeEntity);
         
         _grid = Primitives.CreateGrid(App.Renderer);
         _cube = Primitives.CreateCube(App.Renderer);
@@ -119,9 +121,8 @@ public sealed class SandboxLayer : Layer
             _position += move * Speed * deltaTime;
         }
 
-        // The world will do this for all entities in step 2.
-        _cubeEntity.UpdateSystems(UpdateStage.Update, deltaTime);
-        _cubeEntity.UpdateSystems(UpdateStage.LateUpdate, deltaTime);
+        // Runs the systems of every entity, then the world systems. Stops while paused, because deltaTime is 0.
+        _world.Update(deltaTime);
 
         // Pressed this frame: fires once per press, however long the key is held.
         if (Input.WasKeyPressed(Key.Space))

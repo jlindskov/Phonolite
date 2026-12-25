@@ -4,6 +4,12 @@ public sealed class Entity
 {
     private List<Component> Components { get; }
     private List<EntitySystem> Systems { get; }
+    
+    /// <summary>The world it was added to. Set right away, even while the entity still waits to become active.</summary>
+    public World? World { get; internal set; }
+
+    /// <summary>True while the world updates it and the world systems know its components.</summary>
+    public bool IsActive { get; internal set; }
 
     public Entity()
     {
@@ -21,11 +27,15 @@ public sealed class Entity
 
         foreach (var system in Systems)
             system.RegisterComponent(component);
+        
+        // While it waits, the world systems don't know it yet. They get all its components when it becomes active.
+        if (IsActive)
+            World?.RegisterComponent(component);
     }
     
     public bool RemoveComponent(Component component)
     {
-        int indexToRemove = Components.FindIndex(c => c == component);
+        int indexToRemove = Components.IndexOf(component);
         if (indexToRemove == -1)
         {
             return false;
@@ -34,6 +44,8 @@ public sealed class Entity
         {
             system.UnregisterComponent(component);
         }
+        if (IsActive)
+            World?.UnregisterComponent(component);
         
         Components[indexToRemove].Entity = null;
         Components.RemoveAt(indexToRemove);
@@ -58,7 +70,6 @@ public sealed class Entity
 
     public T AddSystem<T>()  where T : EntitySystem, new()
     {
-        
         foreach (var existing in Systems)
             if (existing.GetType() == typeof(T))
                 throw new InvalidOperationException($"The entity already has a {typeof(T).Name}.");
@@ -81,7 +92,7 @@ public sealed class Entity
     public bool RemoveSystem(EntitySystem system)
     {
         
-        int indexToRemove = Systems.FindIndex(s => s == system);
+        int indexToRemove = Systems.IndexOf(system);
         if (indexToRemove == -1)
         {
             return false;
@@ -96,11 +107,8 @@ public sealed class Entity
         return true;
     }    
     
-   
-
     public void UpdateSystems(UpdateStage stage, float deltaTime)
     {
-        
         foreach (var system in Systems)
         {
             if (system.Stage != stage)
@@ -108,5 +116,17 @@ public sealed class Entity
             
             system.Update(deltaTime);
         }
+    }
+    
+    internal void RegisterAllWith(WorldSystem system)
+    {
+        foreach (var component in Components)
+            system.RegisterComponent(component);
+    }
+    
+    internal void UnregisterAllWith(WorldSystem system)
+    {
+        foreach (var component in Components)
+            system.UnregisterComponent(component);
     }
 }
