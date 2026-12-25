@@ -196,6 +196,8 @@ internal static class GltfImporter
             ? ReadVectors<float3>(loader, normalAccessor, Accessor.TypeEnum.Vec3) : null;
         var uvs = attributes.TryGetValue("TEXCOORD_0", out int uvAccessor)
             ? ReadVectors<float2>(loader, uvAccessor, Accessor.TypeEnum.Vec2) : null;
+        var tangents = attributes.TryGetValue("TANGENT", out int tangentAccessor)
+            ? ReadVectors<float4>(loader, tangentAccessor, Accessor.TypeEnum.Vec4) : null;
 
         if (normals is null)
             Log.Core.Warning($"Model '{path}': a part has no normals, so its light will be wrong. Export it with normals.");
@@ -204,7 +206,11 @@ internal static class GltfImporter
         var white = new float3(1f, 1f, 1f);
         var vertices = new Vertex[positions.Length];
         for (int i = 0; i < vertices.Length; i++)
-            vertices[i] = new Vertex(positions[i], normals?[i] ?? up, white, uvs?[i] ?? float2.Zero);
+        {
+            var normal = normals?[i] ?? up;
+            vertices[i] = new Vertex(positions[i], normal, white, uvs?[i] ?? float2.Zero,
+                tangents?[i] ?? Tangents.Placeholder(normal));
+        }
 
         return new MeshSource
         {
@@ -216,7 +222,7 @@ internal static class GltfImporter
         };
     }
 
-    /// <summary>Reads an accessor of float2 or float3 values.</summary>
+    /// <summary>Reads an accessor of float2, float3 or float4 values.</summary>
     private static T[] ReadVectors<T>(GltfLoader loader, int accessorIndex, Accessor.TypeEnum type) where T : unmanaged
     {
         var accessor = loader.GltfJson.Accessors[accessorIndex];

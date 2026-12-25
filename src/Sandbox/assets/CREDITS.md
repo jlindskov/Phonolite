@@ -10,3 +10,7 @@
   asphalt textures by Rob Tuytel, Poly Haven, [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/legalcode).
   From the [Khronos glTF Sample Assets](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/TrafficCone).
   Unchanged.
+- `models/NormalTangentMirrorTest.glb`: © 2018 Analytical Graphics, Inc., mesh and textures by Ed Mackey,
+  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/legalcode), from the
+  [Khronos glTF Sample Assets](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/NormalTangentMirrorTest).
+  Unchanged.

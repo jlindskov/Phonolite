@@ -214,7 +214,7 @@ public static class Primitives
 
         private uint AddColoredVertex(float3 position, float3 normal,float3 color, float2 uv)
         {
-            _vertices.Add(new Vertex(position,normal, color, uv));
+            _vertices.Add(new Vertex(position,normal, color, uv, Tangents.Placeholder(normal)));
             return (uint)_vertices.Count - 1;
         }
     }

@@ -6,13 +6,14 @@
 // indexes it with SV_VertexID. With an indexed draw, SV_VertexID is the value read from the index buffer.
 
 // Must match Phonolite.Rendering.Vertex field for field. -fvk-use-scalar-layout (Shaders.targets) packs it
-// like C#: float3 = 12 bytes, float2 = 8, so 44 bytes per vertex with no padding.
+// like C#: float3 = 12 bytes, float2 = 8, float4 = 16, so 60 bytes per vertex with no padding.
 struct Vertex
 {
     float3 position;
     float3 normal; 
     float3 color;
     float2 uv; 
+    float4 tangent;   // offset 44: xyz = the picture's right along the surface, w = -1 where the picture is mirrored
 };
 
 // The same for every draw in a frame. Must match SceneData in C#.
@@ -23,6 +24,7 @@ struct SceneData
     float3   lightDirection;   // offset 76, the way the light travels, length 1
     float3   lightColor;       // offset 88, colour * intensity
     float3   ambient;          // offset 100, light that reaches every surface
+    int      debugView;        // offset 112, a DebugView: 0 = the normal picture
 };
 
 // How a surface looks. Must match MaterialData in C#: 32 bytes.
@@ -58,6 +60,7 @@ struct VSOutput
     float3 normal   : NORMAL;   // in world space
     float3 color    : COLOR;
     float2 uv       : UV;
+    float4 tangent  : TANGENT;  // xyz in world space, w = the sign from the vertex
 };
 
 // Turns a normal from the mesh's space to world space. Multiplying by the model matrix would squash the normal along
@@ -88,6 +91,8 @@ VSOutput vertexMain(uint vertexIndex : SV_VertexID)
     output.normal   = transformNormal((float3x3)pc.model, v.normal);   // float3x3: a direction has no position
     output.color    = v.color;
     output.uv       = v.uv; 
+    // Not transformNormal: a tangent lies in the surface, so it stretches along with the shape like any edge of it.
+    output.tangent  = float4(mul((float3x3)pc.model, v.tangent.xyz), v.tangent.w);
     
     return output;
 }

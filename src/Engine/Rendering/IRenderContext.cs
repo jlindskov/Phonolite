@@ -8,8 +8,9 @@ namespace Phonolite.Rendering;
 /// </summary>
 public interface IRenderContext
 {
-    /// <summary>Sets what every draw in the frame shares (the camera and the light). Call it once per frame, before any DrawMesh.</summary>
-    void BeginScene(Camera camera, DirectionalLight directionalLight);
+    /// <summary>Sets what every draw in the frame shares (the camera and the light). Call it once per frame, before any DrawMesh.
+    /// A <paramref name="debugView"/> shows one thing as colours, on everything drawn with the Lit shader.</summary>
+    void BeginScene(Camera camera, DirectionalLight directionalLight, DebugView debugView = DebugView.None);
 
     /// <summary>Draws a mesh made with IRenderer.CreateMesh, placed in the world by <paramref name="model"/>.
     /// Without a material it gets the default one, which shows the checkerboard.</summary>

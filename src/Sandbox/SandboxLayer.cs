@@ -21,7 +21,7 @@ public sealed class SandboxLayer : Layer
     private float2 _position = new(0f, 0.5f);   // just above the ground
     private float _logTimer;
     private MeshHandle _grid, _cube, _sphere, _cylinder, _plane;
-    private Model _boxModel = null!, _arrowModel = null!, _coneModel = null!;   // set in OnAttach
+    private Model _boxModel = null!, _arrowModel = null!, _coneModel = null!, _bumpModel = null!;   // set in OnAttach
     private float cubeSpinSpeed = 1f;
     private MaterialHandle _unlitWhite, _crate, _pixelCrate, _sphereHandle, _cylinderHandle, _patchyMetal;
 
@@ -38,6 +38,7 @@ public sealed class SandboxLayer : Layer
     // A little above the ground, looking slightly down.
     private readonly Camera _camera = new() { Position = new float3(0f, 1.5f, 5f), Pitch = -0.2f };
     private FlyCameraController _cameraController = null!;   // set in OnAttach
+    private DebugView _debugView = DebugView.None;
     private bool _showImGuiDemo;
     private SoundHandle sound; 
 
@@ -58,6 +59,7 @@ public sealed class SandboxLayer : Layer
         _boxModel = ModelLoader.Load(App.Renderer, "models/BoxInterleaved.glb");
         _arrowModel = ModelLoader.Load(App.Renderer, "models/OrientationTest.glb");
         _coneModel = ModelLoader.Load(App.Renderer, "models/TrafficCone.glb");
+        _bumpModel = ModelLoader.Load(App.Renderer, "models/NormalTangentMirrorTest.glb");
 
         sound = SoundLoader.Load(App.AudioDevice, "voice.wav");
         var crate = TextureLoader.Load(App.Renderer, "crate.png");
@@ -138,7 +140,7 @@ public sealed class SandboxLayer : Layer
     // The model matrix places the quad in the world (Y up, so W moves it up); the camera decides how it's seen.
     public override void OnRender(IRenderContext context)
     {
-        context.BeginScene(_camera, _sun);
+        context.BeginScene(_camera, _sun, _debugView);
 
         // The ground is Y = 0 and the shapes are 1 unit tall, so 0.5 stands them on it.
         context.DrawMesh(_grid, float4x4.Identity, _unlitWhite);
@@ -157,6 +159,9 @@ public sealed class SandboxLayer : Layer
                                        * float4x4.CreateTranslation(3f, 1f, 1f));
         // Tests textures from inside the file. The cones lie down until their parent node's rotation stands them up.
         context.DrawModel(_coneModel, float4x4.CreateScale(1.5f) * float4x4.CreateTranslation(-0.5f, 0.02f, 1.5f));
+
+        // Tests normal maps and tangents: real bumps next to flat squares that should look the same with a normal map.
+        context.DrawModel(_bumpModel, float4x4.CreateScale(0.6f) * float4x4.CreateTranslation(1.2f, 0.75f, 1.5f));
 
         // No material on purpose: this is what a forgotten one looks like.
         context.DrawMesh(_plane, float4x4.CreateTranslation(4f, 0.01f, -2f));   // lifted so it doesn't flicker against the grid
@@ -203,6 +208,13 @@ public sealed class SandboxLayer : Layer
             ImGui.ColorEdit3("Colour"u8, ref _sun.Color);
             ImGui.SliderFloat("Intensity"u8, ref _sun.Intensity, 0f, 10f);
             ImGui.ColorEdit3("Ambient"u8, ref _sun.Ambient);
+
+            ImGui.SeparatorText("Debug view"u8);
+            if (ImGui.RadioButton("Off"u8, _debugView == DebugView.None)) _debugView = DebugView.None;
+            ImGui.SameLine();
+            if (ImGui.RadioButton("Normals"u8, _debugView == DebugView.Normals)) _debugView = DebugView.Normals;
+            ImGui.SameLine();
+            if (ImGui.RadioButton("Tangents"u8, _debugView == DebugView.Tangents)) _debugView = DebugView.Tangents;
 
             ImGui.SeparatorText("Materials"u8);
             // | and not ||: || would skip drawing the later sliders while an earlier one is being changed.

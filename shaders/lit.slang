@@ -4,6 +4,10 @@
 
 static const float PI = 3.14159265359;
 
+// Must match DebugView in C#.
+static const int DEBUG_VIEW_NORMALS = 1;
+static const int DEBUG_VIEW_TANGENTS = 2;
+
 // The three parts of a highlight, ported from Crest (the usual Cook-Torrance / GGX model).
 
 // How many of the surface's tiny bumps point exactly halfway between the light and the camera, and so reflect the
@@ -46,6 +50,13 @@ float4 fragmentMain(VSOutput input) : SV_Target
 
     // Blending between vertices makes normals slightly too short, so make the length 1 again.
     float3 normal = normalize(input.normal);
+
+    // A direction goes from -1 to 1 and a colour from 0 to 1, so halve it and move it up.
+    if (pc.scene.debugView == DEBUG_VIEW_NORMALS)
+        return float4(normal * 0.5 + 0.5, 1.0);
+    if (pc.scene.debugView == DEBUG_VIEW_TANGENTS)
+        return float4(normalize(input.tangent.xyz) * 0.5 + 0.5, 1.0);
+
     float3 toLight = -pc.scene.lightDirection;
     float3 toCamera = normalize(pc.scene.cameraPosition - input.worldPosition);
     float3 halfway = normalize(toLight + toCamera);   // a mirror facing this way sends the light to the camera
@@ -75,7 +86,6 @@ float4 fragmentMain(VSOutput input) : SV_Target
     return float4(color, 1.0);
 
     // Other views, for debugging:
-    //return float4(normal * 0.5 + 0.5, 1.0);
     //return float4(input.uv, 0.0, 1.0);
     //return float4(baseColor, 1.0);
 }
