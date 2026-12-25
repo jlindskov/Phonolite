@@ -2,6 +2,7 @@ using Brutal.ImGuiApi;
 using Brutal.Numerics;
 using Phonolite.Audio;
 using Phonolite.Core;
+using Phonolite.Entities;
 using Phonolite.Events;
 using Phonolite.InputSystem;
 using Phonolite.Rendering;
@@ -22,7 +23,11 @@ public sealed class SandboxLayer : Layer
     private float _logTimer;
     private MeshHandle _grid, _cube, _sphere, _cylinder, _plane;
     private Model _boxModel = null!, _arrowModel = null!, _coneModel = null!, _bumpModel = null!, _bumpModelNoTangents = null!;   // set in OnAttach
-    private float cubeSpinSpeed = 1f;
+
+    // The spinning cube: the component holds the data, and a SpinSystem on the entity turns it.
+    private readonly Entity _cubeEntity = new();
+    private readonly SpinComponent _cubeSpin = new();
+
     private MaterialHandle _unlitWhite, _crate, _pixelCrate, _sphereHandle, _cylinderHandle, _patchyMetal;
 
     // Test spheres: smoother to the left, more metallic towards the top.
@@ -50,6 +55,9 @@ public sealed class SandboxLayer : Layer
     public override void OnAttach()
     {
         _cameraController = new FlyCameraController(_camera);
+
+        _cubeEntity.AddComponent(_cubeSpin);
+        _cubeEntity.AddSystem<SpinSystem>();
         
         _grid = Primitives.CreateGrid(App.Renderer);
         _cube = Primitives.CreateCube(App.Renderer);
@@ -110,6 +118,10 @@ public sealed class SandboxLayer : Layer
             if (Input.IsKeyDown(Key.A)) move.X -= 1;
             _position += move * Speed * deltaTime;
         }
+
+        // The world will do this for all entities in step 2.
+        _cubeEntity.UpdateSystems(UpdateStage.Update, deltaTime);
+        _cubeEntity.UpdateSystems(UpdateStage.LateUpdate, deltaTime);
 
         // Pressed this frame: fires once per press, however long the key is held.
         if (Input.WasKeyPressed(Key.Space))
@@ -173,7 +185,7 @@ public sealed class SandboxLayer : Layer
         context.DrawMesh(_plane, float4x4.CreateTranslation(4f, 0.01f, -2f));   // lifted so it doesn't flicker against the grid
 
         // One mesh, drawn many times: only the matrix differs. The first one spins (and stops while paused).
-        context.DrawMesh(_cube, float4x4.CreateRotationY((float)Time.TotalTime * cubeSpinSpeed) * float4x4.CreateTranslation(2f, 0.5f, -2f), _crate);
+        context.DrawMesh(_cube, float4x4.CreateRotationY(_cubeSpin.Angle) * float4x4.CreateTranslation(2f, 0.5f, -2f), _crate);
         // The leftmost one has hard pixels (Nearest); fly up close to see the difference.
         for (int i = 0; i < 5; i++)
             context.DrawMesh(_cube, float4x4.CreateTranslation(i * 2f - 4f, 0.5f, -5f), i == 0 ? _pixelCrate : _crate);
@@ -239,10 +251,8 @@ public sealed class SandboxLayer : Layer
             if (ImGui.SliderFloat("Time scale"u8, ref timeScale, 0f, 3f))
                 Time.TimeScale = timeScale;
 
-            var spinspeed = cubeSpinSpeed; 
             ImGui.SeparatorText("Testing"u8);
-            if (ImGui.SliderFloat("Cube Spin"u8, ref spinspeed, 0f, 50f))
-                cubeSpinSpeed = spinspeed;
+            ImGui.SliderFloat("Cube Spin"u8, ref _cubeSpin.Speed, 0f, 50f);
 
             ImGui.Checkbox("Show ImGui demo"u8, ref _showImGuiDemo);
         }
