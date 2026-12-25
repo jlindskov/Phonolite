@@ -166,6 +166,9 @@ public sealed class SandboxLayer : Layer
         // The same kind of test above it, but this file has no tangents, so they're the ones we make ourselves.
         context.DrawModel(_bumpModelNoTangents, float4x4.CreateScale(0.6f) * float4x4.CreateTranslation(1.2f, 2.15f, 1.5f));
 
+        // The first one again, mirrored by a scale of -1 on X: the real bumps are on the right now, and should still match.
+        context.DrawModel(_bumpModel, float4x4.CreateScale(new float3(-0.6f, 0.6f, 0.6f)) * float4x4.CreateTranslation(3.1f, 2.15f, 1.5f));
+
         // No material on purpose: this is what a forgotten one looks like.
         context.DrawMesh(_plane, float4x4.CreateTranslation(4f, 0.01f, -2f));   // lifted so it doesn't flicker against the grid
 

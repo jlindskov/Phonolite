@@ -61,8 +61,15 @@ struct VSOutput
     float3 normal   : NORMAL;   // in world space
     float3 color    : COLOR;
     float2 uv       : UV;
-    float4 tangent  : TANGENT;  // xyz in world space, w = the sign from the vertex
+    float4 tangent  : TANGENT;  // xyz in world space, w = the vertex's sign, flipped on mirrored shapes
 };
+
+// -1 when the matrix mirrors the shape (e.g. a scale of -1 on one axis), otherwise 1. (The sign of its determinant.)
+// Cross products follow the right-hand rule, and in a mirror a right hand becomes a left one: they come out backwards.
+float getMirrorSign(float3x3 model)
+{
+    return sign(dot(model[0], cross(model[1], model[2])));
+}
 
 // Turns a normal from the mesh's space to world space. Multiplying by the model matrix would squash the normal along
 // with the shape, but on a flattened shape it has to point more upwards, not less. A normal only has to stay at a right
@@ -75,9 +82,8 @@ float3 transformNormal(float3x3 model, float3 normal)
         cross(model[2], model[0]),
         cross(model[0], model[1]));
 
-    // Negative when the matrix mirrors the shape (e.g. a scale of -1). The normal would point inwards then, so flip it.
-    float mirrored = sign(dot(model[0], normalMatrix[0]));
-    return mul(normalMatrix, normal) * mirrored;
+    // On a mirrored shape the normal would point inwards, so flip it.
+    return mul(normalMatrix, normal) * getMirrorSign(model);
 }
 
 [shader("vertex")]
@@ -93,7 +99,8 @@ VSOutput vertexMain(uint vertexIndex : SV_VertexID)
     output.color    = v.color;
     output.uv       = v.uv; 
     // Not transformNormal: a tangent lies in the surface, so it stretches along with the shape like any edge of it.
-    output.tangent  = float4(mul((float3x3)pc.model, v.tangent.xyz), v.tangent.w);
+    // The sign corrects the cross product that lit.slang makes the bitangent with.
+    output.tangent  = float4(mul((float3x3)pc.model, v.tangent.xyz), v.tangent.w * getMirrorSign((float3x3)pc.model));
     
     return output;
 }
