@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using Brutal.ImGuiApi;
 using Brutal.Numerics;
+using Phonolite.Audio;
 using Phonolite.Entities;
 using Phonolite.Rendering;
 
@@ -248,6 +249,23 @@ public sealed class ScenePanel
                 ImGui.ColorEdit3("Colour"u8, ref light.Color);
                 ImGui.SliderFloat("Intensity"u8, ref light.Intensity, 0f, 10f);
                 ImGui.ColorEdit3("Ambient"u8, ref light.Ambient);
+                break;
+
+            case SoundSourceComponent source:
+                if (ImGui.Button("Play"u8))
+                    source.Play();
+                ImGui.SameLine();
+                if (ImGui.Button("Stop"u8))
+                    source.Stop();
+                ImGui.SameLine();
+                ImGui.Checkbox("Loop"u8, ref source.Loop);
+
+                float db = SandboxLayer.VolumeToDb(source.Volume);
+                if (ImGui.SliderFloat("Volume"u8, ref db, SandboxLayer.MinVolumeDb, 0f, "%.1f dB"u8, clamp))
+                    source.Volume = SandboxLayer.DbToVolume(db);
+                ImGui.SliderFloat("Min distance"u8, ref source.Settings.MinDistance, 0.1f, 20f, default, clamp);
+                ImGui.SliderFloat("Max distance"u8, ref source.Settings.MaxDistance, 0.1f, 200f, default, clamp);
+                ImGui.SliderFloat("Radius"u8, ref source.Settings.Radius, 0f, 20f, default, clamp);
                 break;
 
             case SpinComponent spin:

@@ -21,6 +21,7 @@ public sealed class SandboxLayer : Layer
 
     private readonly World _world = new();
     private readonly RenderWorldSystem _renderSystem = new();   // draws everything in the world, from OnRender
+    private readonly SoundListenerComponent _listener = new();  // the ears, moved to the camera you look through
     private readonly ScenePanel _scenePanel = new();
     private readonly MoveComponent _playerMove = new();         // kept so the keyboard can steer it
 
@@ -92,6 +93,8 @@ public sealed class SandboxLayer : Layer
     private void CreateScene()
     {
         _world.AddSystem(_renderSystem);
+        _world.AddSystem(new AudioWorldSystem(App.AudioDevice));
+        AddEntity("Listener", _listener);
 
         // From the right, high up and a little behind you. Only its rotation matters, not its place.
         AddEntity("Sun", new DirectionalLightComponent { LocalRotation = ScenePanel.FromAngles(new float3(-59.75f, 59f, 0f)) });
@@ -122,6 +125,11 @@ public sealed class SandboxLayer : Layer
         player.LocalScale = new float3(0.5f, 0.5f, 0.5f);
         player.Entity!.AddComponent(_playerMove);
         player.Entity.AddSystem<MoveSystem>();
+
+        // It talks in a loop. The source is below the mesh, so it moves with the cube.
+        var voice = new SoundSourceComponent { SoundHandle = sound, Loop = true, Volume = DbToVolume(-6f) };
+        player.Entity.AddComponent(voice);
+        voice.Play();
 
         // The scene's camera, which follows it. Not attached, so it can lag behind softly. It starts where it wants to be.
         var follow = new FollowComponent { Target = player, Offset = new float3(0f, 1.5f, 4f) };
@@ -218,6 +226,8 @@ public sealed class SandboxLayer : Layer
             if (Input.IsKeyDown(Key.A)) _playerMove.Direction.X -= 1f;
         }
 
+        MoveListener();
+
         // Runs the systems of every entity, then the world systems. Stops while paused, because deltaTime is 0.
         _world.Update(deltaTime);
 
@@ -248,6 +258,27 @@ public sealed class SandboxLayer : Layer
         }
     }
     
+    // You hear from where you look. The scene's camera moves during the world's update, so there the listener is attached
+    // to it. The fly camera isn't in the world, so there it's moved by hand.
+    private void MoveListener()
+    {
+        if (_listener.Entity?.World is null)
+            return;   // removed in the scene panel
+
+        var sceneCamera = SceneCamera;
+        if (_listener.Parent != sceneCamera)
+        {
+            _listener.SetParent(sceneCamera);
+            _listener.LocalTransform = new Transform();
+        }
+
+        if (sceneCamera is null)
+        {
+            _listener.LocalPosition = _camera.Position;
+            _listener.LocalRotation = floatQuat.CreateFromYawPitchRoll(_camera.Yaw, _camera.Pitch, 0f);
+        }
+    }
+
     public override void OnRender(IRenderContext context)
     {
         context.BeginScene(SceneCamera?.GetView() ?? _camera.GetView(), _renderSystem.Light, _debugView);
@@ -341,8 +372,9 @@ public sealed class SandboxLayer : Layer
     }
 
     // The engine's volume is linear. The bottom of the slider is fully silent, like a fader.
-    private const float MinVolumeDb = -60f;
-    private static float DbToVolume(float db) => db <= MinVolumeDb ? 0f : MathF.Pow(10f, db / 20f);
+    internal const float MinVolumeDb = -60f;
+    internal static float DbToVolume(float db) => db <= MinVolumeDb ? 0f : MathF.Pow(10f, db / 20f);
+    internal static float VolumeToDb(float volume) => volume <= 0f ? MinVolumeDb : MathF.Max(20f * MathF.Log10(volume), MinVolumeDb);
 
     public override void OnEvent(Event e)
     {

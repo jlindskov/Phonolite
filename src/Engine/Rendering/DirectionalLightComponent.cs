@@ -19,7 +19,7 @@ public sealed class DirectionalLightComponent : SpatialComponent
 
     public DirectionalLight GetLight() => new()
     {
-        Direction = -new float3(WorldMatrix.M31, WorldMatrix.M32, WorldMatrix.M33),   // the third row is its Z axis
+        Direction = WorldForward,
         Color = Color,
         Intensity = Intensity,
         Ambient = Ambient,

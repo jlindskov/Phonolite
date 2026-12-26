@@ -28,6 +28,13 @@ public class SpatialComponent : Component
 
     public float3 WorldPosition => new(WorldMatrix.M41, WorldMatrix.M42, WorldMatrix.M43);
 
+    // The rows of the matrix are where the X, Y and Z axes point. Length 1 whatever the scale, or zero if it's scaled to 0.
+    /// <summary>The way it faces, in the world. Not turned, that's -Z, as for a camera.</summary>
+    public float3 WorldForward => float3.NormalizeOrZero(-new float3(WorldMatrix.M31, WorldMatrix.M32, WorldMatrix.M33));
+
+    /// <summary>Its own up, in the world. Not turned, that's +Y.</summary>
+    public float3 WorldUp => float3.NormalizeOrZero(new float3(WorldMatrix.M21, WorldMatrix.M22, WorldMatrix.M23));
+
     /// <summary>The place relative to the parent, or to the world without one. Setting it moves all children too.</summary>
     public Transform LocalTransform
     {

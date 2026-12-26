@@ -1,4 +1,15 @@
+using Brutal.Numerics;
+
 namespace Phonolite.Audio;
+
+public enum SoundState
+{
+    Stopped,
+    ToPlay, 
+    Playing,
+    Stopping,
+    Paused, 
+}
 
 /// <summary>
 /// The engine's view of the sound card. A sound is loaded audio (Unity's AudioClip), a voice is one playing copy of it
@@ -25,10 +36,22 @@ public interface IAudioDevice : IDisposable
     /// <param name="loop">Repeat until stopped.</param>
     VoiceHandle Play(SoundHandle sound, float volume = 1f, bool loop = false);
 
+    /// <summary>The same, but from a position in the world: it pans, and gets quieter with distance.</summary>
+    VoiceHandle Play(SoundHandle sound, float3 position, SoundSettings settings, float volume = 1f, bool loop = false);
+
+    /// <summary>
+    /// Where the ears are. Until you call it, they're at zero and look along -Z. Only sounds with a position notice it.
+    /// </summary>
+    void SetListener(float3 position, float3 forward, float3 up);
+
     // These do nothing if the sound has already ended.
 
     void Stop(VoiceHandle voice);
     void SetVolume(VoiceHandle voice, float volume);
+
+    // Only for sounds that were started with a position. The others ignore them.
+    void SetPosition(VoiceHandle voice, float3 position);
+    void SetSettings(VoiceHandle voice, SoundSettings settings);
 
     /// <summary>Turning looping off lets the sound play to its end, then it stops.</summary>
     void SetLooping(VoiceHandle voice, bool loop);

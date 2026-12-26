@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using Brutal.Numerics;
 using Phonolite.Core;
 
 namespace Phonolite.Audio.OpenAl;
@@ -69,7 +70,9 @@ internal sealed class OpenAlAudioDevice : IAudioDevice
             
             for (int i = 0; i < _voices.Length; i++)
                 _voices[i] = new Voice();
-            
+
+            Al.DistanceModel = AlDistanceModel.InverseDistanceClamped;   // the curve described in SoundSettings
+
             Al.ThrowIfError();
         }
         catch
@@ -101,7 +104,13 @@ internal sealed class OpenAlAudioDevice : IAudioDevice
         return new SoundHandle(id);
     }
 
-    public VoiceHandle Play(SoundHandle sound, float volume = 1f, bool loop = false)
+    public VoiceHandle Play(SoundHandle sound, float volume = 1f, bool loop = false) =>
+        Start(sound, null, new SoundSettings(), volume, loop);
+
+    public VoiceHandle Play(SoundHandle sound, float3 position, SoundSettings settings, float volume = 1f, bool loop = false) =>
+        Start(sound, position, settings, volume, loop);
+
+    private VoiceHandle Start(SoundHandle sound, float3? position, SoundSettings settings, float volume, bool loop)
     {
         if (!sound.IsValid) return default;
 
@@ -113,6 +122,12 @@ internal sealed class OpenAlAudioDevice : IAudioDevice
         // A voice keeps its settings from the last sound, so set all of them every time.
         voice.Source.Gain = Math.Clamp(volume, 0f, 1f);
         voice.Source.Looping = loop;
+        // Without a position it's at zero, measured from the listener: it moves along with the ears, so it always sounds
+        // the same.
+        voice.Source.SourceRelative = position is null;
+        voice.Source.Position = position ?? float3.Zero;
+        voice.Source.Spatialize = position is null ? AlSpatializeMode.Auto : AlSpatializeMode.On;   // On: stereo too
+        ApplySettings(voice.Source, settings);
         voice.Source.Play();
         voice.PlayingId = ++_playingId;
 
@@ -136,6 +151,41 @@ internal sealed class OpenAlAudioDevice : IAudioDevice
         Al.ThrowIfError();
     }
 
+    public void SetPosition(VoiceHandle voice, float3 position)
+    {
+        // SourceRelative means it was started without a position.
+        if (!TryGetSource(voice, out var source) || source.SourceRelative) return;
+
+        source.Position = position;
+        Al.ThrowIfError();
+    }
+
+    public void SetSettings(VoiceHandle voice, SoundSettings settings)
+    {
+        if (!TryGetSource(voice, out var source) || source.SourceRelative) return;
+
+        ApplySettings(source, settings);
+        Al.ThrowIfError();
+    }
+
+    // OpenAL refuses negative numbers.
+    private static void ApplySettings(AlSource source, SoundSettings settings)
+    {
+        source.ReferenceDistance = Math.Max(settings.MinDistance, 0f);
+        source.MaxDistance = Math.Max(settings.MaxDistance, 0f);
+        source.SourceRadius = Math.Max(settings.Radius, 0f);
+    }
+
+    public void SetListener(float3 position, float3 forward, float3 up)
+    {
+        Al.Listener.Position = position;
+
+        // Something scaled to 0 has no direction. Then the ears stay turned the way they were.
+        if (float3.Cross(forward, up).LengthSquared() > 0f)
+            Al.Listener.Orientation = (forward, up);
+        Al.ThrowIfError();
+    }
+
     public void SetLooping(VoiceHandle voice, bool loop)
     {
         if (!TryGetSource(voice, out var source)) return;
@@ -146,6 +196,27 @@ internal sealed class OpenAlAudioDevice : IAudioDevice
 
     public bool IsPlaying(VoiceHandle voice) =>
         TryGetSource(voice, out var source) && source.State == AlSourceState.Playing;
+
+    public SoundState GetState(VoiceHandle voice)
+    {
+        if (!TryGetSource(voice, out var source)) return default;
+
+        switch (source.State)
+        {
+            case AlSourceState.Initial:
+                return  SoundState.ToPlay;
+            case AlSourceState.Playing:
+                return SoundState.Playing;
+            case AlSourceState.Paused:
+                return SoundState.Paused; 
+            case AlSourceState.Stopped:
+                return SoundState.Stopped;
+            default:
+                throw new ArgumentOutOfRangeException();
+        }
+      
+
+    }
 
     public void Dispose()
     {
@@ -204,4 +275,5 @@ internal sealed class OpenAlAudioDevice : IAudioDevice
 
         return oldestOneShot >= 0 ? oldestOneShot : oldest;
     }
+    
 }
