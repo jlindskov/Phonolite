@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using Phonolite.Core;
 
 namespace Phonolite.Entities;
 
@@ -190,16 +191,20 @@ public sealed class World
 
     private void RunStage(UpdateStage stage, float deltaTime)
     {
-        foreach (var entity in _entities)
+        using (Profiler.Scope("Entity systems"))
         {
-            entity.UpdateSystems(stage, deltaTime);
+            foreach (var entity in _entities)
+            {
+                entity.UpdateSystems(stage, deltaTime);
+            }
         }
 
         foreach (var system in Systems)
         {
             if (system.Stage != stage)
                 continue;
-            system.Update(deltaTime);
+            using (Profiler.Scope(system.GetType().Name))
+                system.Update(deltaTime);
         }
     }
 }

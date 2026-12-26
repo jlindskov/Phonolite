@@ -78,25 +78,34 @@ public sealed class Application : IDisposable
 
         while (_running)
         {
+            Profiler.BeginFrame();   // finishes last frame's measurements
             Time.Tick();         // new DeltaTime for this frame
             Input.BeginFrame();  // forget last frame's pressed/released flags and mouse deltas
             // Events → OnEvent → Input, then layers (from inside these calls).
             // While minimized nothing is presented, so vsync no longer paces the loop: sleep until an event
             // (like the restore) arrives instead of spinning at 100% CPU.
-            if (Window.IsMinimized)
-                Window.WaitEvents();
-            else
-                Window.PollEvents();
+            using (Profiler.Scope("Events"))
+            {
+                if (Window.IsMinimized)
+                    Window.WaitEvents();
+                else
+                    Window.PollEvents();
+            }
 
             _imGui.BeginFrame();
-            _layerStack.UpdateAll(Time.DeltaTime);
-            _layerStack.ImGuiRenderAll();
-            _imGui.EndFrame();   // the UI is built here, and drawn in Renderer.EndFrame
+            using (Profiler.Scope("Update"))
+                _layerStack.UpdateAll(Time.DeltaTime);
+            using (Profiler.Scope("Build UI"))
+            {
+                _layerStack.ImGuiRenderAll();
+                _imGui.EndFrame();   // the UI is built here, and drawn in Renderer.EndFrame
+            }
 
             // BeginFrame returns false when there's nothing to draw (minimized, or the swapchain was just rebuilt).
             if (Renderer.BeginFrame() is { } context)
             {
-                _layerStack.RenderAll(context); 
+                using (Profiler.Scope("Record drawing"))   // only writes the commands. See Profiler.Gpu for the drawing itself
+                    _layerStack.RenderAll(context);
                 Renderer.EndFrame();
             }
             

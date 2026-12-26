@@ -45,6 +45,7 @@ public sealed class SandboxLayer : Layer
     private FlyCameraController _cameraController = null!;   // set in OnAttach
     private DebugView _debugView = DebugView.None;
     private bool _showImGuiDemo;
+    private bool _showProfiler = true;
     private SoundHandle sound; 
 
     // The sound started from the Sound panel. Space plays its own copies on top.
@@ -336,11 +337,15 @@ public sealed class SandboxLayer : Layer
                 Time.TimeScale = timeScale;
 
             ImGui.SeparatorText("Testing"u8);
+            ImGui.Checkbox("Show profiler"u8, ref _showProfiler);
             ImGui.Checkbox("Show ImGui demo"u8, ref _showImGuiDemo);
         }
         ImGui.End();   // always, even when Begin returned false (collapsed)
 
         _scenePanel.Draw(_world);
+
+        if (_showProfiler)
+            ProfilerPanel.Draw(ref _showProfiler);
 
         if (_showImGuiDemo)
             ImGui.ShowDemoWindow(ref _showImGuiDemo);

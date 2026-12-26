@@ -3,6 +3,7 @@ using System.Runtime.CompilerServices;
 using Brutal.Numerics;
 using Brutal.VulkanApi;
 using Brutal.VulkanApi.Abstractions;
+using Phonolite.Core;
 using Phonolite.Platform;
 
 namespace Phonolite.Rendering.Vulkan;
@@ -19,6 +20,7 @@ internal sealed class VulkanRenderer : IRenderer, IImGuiRenderer
     private readonly IWindow _window;
     private readonly VulkanContext _context;
     private readonly FrameData[] _frames;
+    private readonly VulkanGpuTimer _gpuTimer;
     private readonly VulkanSwapchain _swapchain;
     private readonly VulkanBindlessTextures _bindlessTextures;
     private readonly VulkanTexture _defaultTexture;   // slot 0
@@ -59,6 +61,7 @@ internal sealed class VulkanRenderer : IRenderer, IImGuiRenderer
         _frames = new FrameData[FramesInFlight];
         for (var i = 0; i < FramesInFlight; i++)
             _frames[i] = new FrameData(_context, i);
+        _gpuTimer = new VulkanGpuTimer(_context, FramesInFlight);
 
         _swapchainSize = window.FrameBufferSize;
         _swapchain = new VulkanSwapchain(_context, _swapchainSize);
@@ -116,13 +119,15 @@ internal sealed class VulkanRenderer : IRenderer, IImGuiRenderer
         }
 
         var frameData = CurrentFrame;
-        _context.Device.WaitForFence(frameData.InFlight, -1);
+        using (Profiler.Scope("Wait for GPU"))
+            _context.Device.WaitForFence(frameData.InFlight, -1);
 
         VkResult result;
         try
         {
-            result = _context.Device.AcquireNextImageKHR(
-                _swapchain.Handle, -1, frameData.ImageAvailable, VkFence.NullHandle, out _imageIndex);
+            using (Profiler.Scope("Wait for screen"))
+                result = _context.Device.AcquireNextImageKHR(
+                    _swapchain.Handle, -1, frameData.ImageAvailable, VkFence.NullHandle, out _imageIndex);
         }
         catch (VkResultError e) when (e.Result == VkResult.ErrorOutOfDateKHR)
         {
@@ -142,6 +147,7 @@ internal sealed class VulkanRenderer : IRenderer, IImGuiRenderer
         _context.Device.ResetFences([frameData.InFlight]);
         frameData.CommandBuffer.Reset();
         frameData.CommandBuffer.Begin(VkCommandBufferUsageFlags.OneTimeSubmitBit);
+        _gpuTimer.BeginFrame(frameData.CommandBuffer, _frameIndex);
 
         Barriers.TransitionImage(frameData.CommandBuffer, _swapchain.GetImage(_imageIndex), Barriers.Color,
             VkImageLayout.Undefined, VkImageLayout.ColorAttachmentOptimal);
@@ -172,6 +178,7 @@ internal sealed class VulkanRenderer : IRenderer, IImGuiRenderer
             ClearValue = new VkClearDepthStencilValue { Depth = 0.0f },   // 0 = far plane (reversed, see CameraLens.GetProjection)
         };
 
+        _gpuTimer.BeginPass(frameData.CommandBuffer, "Scene");
         frameData.CommandBuffer.BeginRendering(
             new VkRenderingInfo
             {
@@ -203,8 +210,14 @@ internal sealed class VulkanRenderer : IRenderer, IImGuiRenderer
 
         _renderContext.End();
         frame.CommandBuffer.EndRendering();
+        _gpuTimer.EndPass(frame.CommandBuffer);
 
-        _imGui?.Draw(frame.CommandBuffer, _imageIndex);   // on top of everything
+        if (_imGui is not null)
+        {
+            _gpuTimer.BeginPass(frame.CommandBuffer, "UI");
+            _imGui.Draw(frame.CommandBuffer, _imageIndex);   // on top of everything
+            _gpuTimer.EndPass(frame.CommandBuffer);
+        }
 
         Barriers.TransitionImage(frame.CommandBuffer, _swapchain.GetImage(_imageIndex), Barriers.Color,
             VkImageLayout.ColorAttachmentOptimal, VkImageLayout.PresentSrcKHR);
@@ -238,12 +251,15 @@ internal sealed class VulkanRenderer : IRenderer, IImGuiRenderer
             SignalSemaphoreInfos = &signal,
         };
 
-        _context.GraphicsQueue.Submit2([submit], frame.InFlight);
+        // On a Mac, waiting for the screen (vsync) happens in here. Elsewhere it's usually in one of the other waits.
+        using (Profiler.Scope("Submit and wait"))
+            _context.GraphicsQueue.Submit2([submit], frame.InFlight);
 
         var swapchain = _swapchain.Handle;
         var imageIndex = _imageIndex;
         try
         {
+            using var scope = Profiler.Scope("Present");   // without a block, it lasts until the end of the "try"
             var result = _context.GraphicsQueue.PresentKHR(
                 new VkPresentInfoKHR
                 {
@@ -317,6 +333,7 @@ internal sealed class VulkanRenderer : IRenderer, IImGuiRenderer
         _litPipeline.Dispose();
         _unlitPipeline.Dispose();
         _bindlessTextures.Dispose();
+        _gpuTimer.Dispose();
         foreach (var frame in _frames)
         {
             frame.Dispose();
