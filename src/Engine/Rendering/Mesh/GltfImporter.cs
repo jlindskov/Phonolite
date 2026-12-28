@@ -35,7 +35,9 @@ internal static class GltfImporter
             // BRUTAL has a class of its own for normal maps, because they also have a strength (Scale). We don't read that yet.
             var normalInfo = material.NormalTexture is { } map ? new TextureInfo { Index = map.Index, TexCoord = map.TexCoord } : null;
             var normalTexture = ReadTexture(loader, source, knownTextures, normalInfo, TextureColorSpace.Linear, path);
-            source.Materials.Add(new MaterialSource(ReadMaterial(material), baseTexture, roughnessMetallicTexture, normalTexture));
+            var emissiveTexture = ReadTexture(loader, source, knownTextures, material.EmissiveTexture, TextureColorSpace.Srgb, path);
+            source.Materials.Add(new MaterialSource(
+                ReadMaterial(material), baseTexture, roughnessMetallicTexture, normalTexture, emissiveTexture));
         }
         int defaultMaterial = source.Materials.Count;   // added below, but only if a part needs it
 
@@ -56,7 +58,7 @@ internal static class GltfImporter
 
                 // A part without a material gets glTF's default one, which is a material with nothing filled in.
                 if (primitive.Material is null && source.Materials.Count == defaultMaterial)
-                    source.Materials.Add(new MaterialSource(ReadMaterial(new GltfMaterial()), null, null, null));
+                    source.Materials.Add(new MaterialSource(ReadMaterial(new GltfMaterial()), null, null, null, null));
             }
         }
 
@@ -113,6 +115,10 @@ internal static class GltfImporter
         bool isUnlit = gltfMaterial.Extensions?.ContainsKey("KHR_materials_unlit") ?? false;
         MaterialShader shader = isUnlit ? MaterialShader.Unlit : MaterialShader.Lit;
 
+        // glTF's own glow colour stops at 1. This extension makes it brighter; without it the strength is 1. A material
+        // that doesn't glow has a black glow colour, so the strength does nothing there.
+        var glow = gltfMaterial.GetExtension<MaterialsEmissiveStrengthGltfMaterialExtension>("KHR_materials_emissive_strength");
+
         // A file can leave this block out. A new one holds glTF's defaults: white, metallic 1, roughness 1.
         var pbr = gltfMaterial.PbrMetallicRoughness ?? new MaterialPbrMetallicRoughness();
         return new Material()
@@ -120,6 +126,8 @@ internal static class GltfImporter
             BaseColor = pbr.BaseColorFactor,
             Metallic = pbr.MetallicFactor,
             Roughness = pbr.RoughnessFactor,
+            EmissiveColor = gltfMaterial.EmissiveFactor,
+            EmissiveStrength = glow?.EmissiveStrength ?? 1f,
             Shader = shader,
         };
     }

@@ -167,6 +167,9 @@ public sealed class SandboxLayer : Layer
         // Tests textures from inside the file. The cones lie down until their parent node's rotation stands them up.
         AddModel("Traffic cones", ModelLoader.Load(App.Renderer, "models/TrafficCone.glb"), new float3(-0.5f, 0.02f, 1.5f), 1.5f);
 
+        // Tests glow textures: only the lit LEDs should glow, not the case or the LEDs that are off.
+        AddModel("Level meter", ModelLoader.Load(App.Renderer, "models/LevelMeter.glb"), new float3(-1.8f, 0.02f, 2.2f), 1f);
+
         // Tests normal maps and tangents: real bumps next to flat squares that should look the same with a normal map.
         var bumps = ModelLoader.Load(App.Renderer, "models/NormalTangentMirrorTest.glb");
         AddModel("Bumps", bumps, new float3(1.2f, 0.75f, 1.5f), 0.6f);

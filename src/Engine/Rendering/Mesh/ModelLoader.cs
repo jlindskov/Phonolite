@@ -27,13 +27,15 @@ public static class ModelLoader
         for (int i = 0; i < materials.Length; i++)
         {
             // A material without a texture keeps the default one (plain white or a flat normal), which changes nothing.
-            var (material, baseIndex, roughnessMetallicIndex, normalIndex) = source.Materials[i];
+            var (material, baseIndex, roughnessMetallicIndex, normalIndex, emissiveIndex) = source.Materials[i];
             if (baseIndex is { } b)
                 material.BaseTexture = textures[b];
             if (roughnessMetallicIndex is { } rm)
                 material.RoughnessMetallicTexture = textures[rm];
             if (normalIndex is { } n)
                 material.NormalTexture = textures[n];
+            if (emissiveIndex is { } e)
+                material.EmissiveTexture = textures[e];
             materials[i] = renderer.CreateMaterial(material);
         }
 

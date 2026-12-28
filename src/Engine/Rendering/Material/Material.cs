@@ -34,4 +34,7 @@ public sealed class Material
     /// only looks bright: it doesn't light up anything around it.
     /// </summary>
     public float EmissiveStrength = 0f;
+
+    /// <summary>Multiplied with EmissiveColor, so it says where the surface glows: black = nowhere, white = fully.</summary>
+    public TextureHandle EmissiveTexture = TextureHandle.White;
 }
