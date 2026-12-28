@@ -102,6 +102,9 @@ public sealed class SandboxLayer : Layer
 
         // The ground is Y = 0 and the shapes are 1 unit tall, so 0.5 stands them on it.
         AddMesh("Ground", _grid, _unlitWhite, float3.Zero);
+        // The grid is only thin unlit lines, so this is what shadows fall on. Just below the grid, so they don't flicker.
+        var floorMaterial = App.Renderer.CreateMaterial(new Material { BaseColor = new float4(0.5f, 0.5f, 0.5f, 1f), Roughness = 0.9f });
+        AddMesh("Floor", _plane, floorMaterial, new float3(0f, -0.01f, 0f)).LocalScale = new float3(20f, 1f, 20f);   // as big as the grid
         AddMesh("Red sphere", _sphere, _sphereHandle, new float3(-2f, 0.5f, -2f));
         // Squashed, to test the normals: its top should be evenly lit, like a flat surface.
         AddMesh("Squashed sphere", _sphere, _sphereHandle, new float3(-2f, 1.5f, -2f)).LocalScale = new float3(1.5f, 0.375f, 1.5f);
@@ -306,6 +309,8 @@ public sealed class SandboxLayer : Layer
             ImGui.SliderAngle("Yaw"u8, ref _camera.Yaw, -180f, 180f);
             ImGui.SliderAngle("Pitch"u8, ref _camera.Pitch, -85f, 85f);
             ImGui.SliderAngle("Field of view"u8, ref _camera.Lens.FieldOfView, 20f, 120f);
+            ImGui.SliderFloat("Exposure"u8, ref _camera.Lens.Exposure, -10f, 10f, "%+.1f stops"u8);
+            ScenePanel.DrawTonemapper(ref _camera.Lens.Tonemapper);
 
             ImGui.SeparatorText("Flying (F or right mouse)"u8);
             ImGui.SliderFloat("Speed"u8, ref _cameraController.Speed, 0.5f, 20f);
@@ -318,6 +323,8 @@ public sealed class SandboxLayer : Layer
             if (ImGui.RadioButton("Normals"u8, _debugView == DebugView.Normals)) _debugView = DebugView.Normals;
             ImGui.SameLine();
             if (ImGui.RadioButton("Tangents"u8, _debugView == DebugView.Tangents)) _debugView = DebugView.Tangents;
+            ImGui.SameLine();
+            if (ImGui.RadioButton("Shadow map"u8, _debugView == DebugView.ShadowMap)) _debugView = DebugView.ShadowMap;
 
             ImGui.SeparatorText("Materials"u8);
             // | and not ||: || would skip drawing the later sliders while an earlier one is being changed.

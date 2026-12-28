@@ -3,8 +3,8 @@
 namespace Phonolite.Rendering;
 
 /// <summary>
-/// What a layer draws with, handed to Layer.OnRender. Only valid inside OnRender: it records into this frame's
-/// command buffer, so don't keep it and call it later.
+/// What a layer draws with, handed to Layer.OnRender. Only valid inside OnRender: it collects this frame's
+/// draws, and the renderer draws them once every layer is done. So don't keep it and call it later.
 /// </summary>
 public interface IRenderContext
 {

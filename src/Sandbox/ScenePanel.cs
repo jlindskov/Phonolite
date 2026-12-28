@@ -243,12 +243,17 @@ public sealed class ScenePanel
                 ImGui.SliderAngle("Field of view"u8, ref camera.Lens.FieldOfView, 20f, 120f, default, clamp);
                 ImGui.DragFloat("Near"u8, ref camera.Lens.Near, 0.01f, 0.01f, 10f, default, clamp);
                 ImGui.DragFloat("Far"u8, ref camera.Lens.Far, 1f, 11f, 10000f, default, clamp);   // always beyond near
+                ImGui.SliderFloat("Exposure"u8, ref camera.Lens.Exposure, -10f, 10f, "%+.1f stops"u8);
+                DrawTonemapper(ref camera.Lens.Tonemapper);
                 break;
 
             case DirectionalLightComponent light:
                 ImGui.ColorEdit3("Colour"u8, ref light.Color);
-                ImGui.SliderFloat("Intensity"u8, ref light.Intensity, 0f, 10f);
+                ImGui.SliderFloat("Intensity"u8, ref light.Intensity, 0f, 100f, "%.2f"u8, ImGuiSliderFlags.Logarithmic);   // finer steps at the low end
                 ImGui.ColorEdit3("Ambient"u8, ref light.Ambient);
+                ImGui.SliderFloat("Shadow bias"u8, ref light.ShadowBias, 0f, 0.5f, "%.3f"u8);
+                ImGui.SliderFloat("Shadow normal bias"u8, ref light.ShadowNormalBias, 0f, 0.5f, "%.3f"u8);
+                ImGui.Checkbox("Soft shadows"u8, ref light.SoftShadows);
                 break;
 
             case SoundSourceComponent source:
@@ -283,5 +288,15 @@ public sealed class ScenePanel
                 break;
         }
         ImGui.PopID();
+    }
+
+    /// <summary>One button per curve. Also used by the Sandbox panel, for the fly camera.</summary>
+    internal static void DrawTonemapper(ref Tonemapper tonemapper)
+    {
+        if (ImGui.RadioButton("Reinhard"u8, tonemapper == Tonemapper.Reinhard)) tonemapper = Tonemapper.Reinhard;
+        ImGui.SameLine();
+        if (ImGui.RadioButton("ACES"u8, tonemapper == Tonemapper.Aces)) tonemapper = Tonemapper.Aces;
+        ImGui.SameLine();
+        if (ImGui.RadioButton("AgX"u8, tonemapper == Tonemapper.AgX)) tonemapper = Tonemapper.AgX;
     }
 }

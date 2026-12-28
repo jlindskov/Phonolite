@@ -38,20 +38,35 @@ internal sealed class VulkanBindlessTextures : IDisposable
         context.Device.SetDebugName(Set, "Bindless textures");
     }
 
+    /// <summary>The same as the other Register, for a texture that was loaded or made from pixels.</summary>
+    public int Register(VulkanTexture texture, TextureSpecification spec = default) => Register(texture.View, spec);
+
     /// <summary>
-    /// Puts a texture in the next free slot and returns the slot number, which the shader uses as the array index.
-    /// The texture must be in ShaderReadOnlyOptimal (UploadTexture leaves it there) and outlive every draw using it.
+    /// Puts an image in the next free slot and returns the slot number, which the shader uses as the array index.
+    /// The image must be in ShaderReadOnlyOptimal (UploadTexture leaves it there) and outlive every draw using it.
     /// </summary>
-    public unsafe int Register(VulkanTexture texture, TextureSpecification spec = default)
+    public int Register(VkImageView view, TextureSpecification spec = default)
     {
         Debug.Assert(_nextSlot < MaxTextures, "Bindless texture limit reached");
         int slot = _nextSlot++;   // slots are never reused, as in Crest
+
+        Update(view, spec, slot);
+        return slot;
+    }
+
+    /// <summary>
+    /// Points a slot from Register at another image, e.g. one that was made again at a new size. No frame in progress
+    /// may be reading the slot, so wait for the GPU first.
+    /// </summary>
+    public unsafe void Update(VkImageView view, TextureSpecification spec, int slot)
+    {
+        Debug.Assert(slot >= 0 && slot < _nextSlot, "Update with a slot that was never registered");
 
         // What the shader needs to read the texture...
         var image = new VkDescriptorImageInfo
         {
             Sampler = GetSampler(spec),
-            ImageView = texture.View,
+            ImageView = view,
             ImageLayout = VkImageLayout.ShaderReadOnlyOptimal,
         };
         // ...and where to put it: one descriptor, at this slot of the array in binding 0.
@@ -65,8 +80,6 @@ internal sealed class VulkanBindlessTextures : IDisposable
             ImageInfo = &image,
         };
         _context.Device.UpdateDescriptorSets([write], []);
-
-        return slot;
     }
 
     /// <summary>The GPU must be idle.</summary>

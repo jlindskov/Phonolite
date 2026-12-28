@@ -7,6 +7,7 @@ static const float PI = 3.14159265359;
 // Must match DebugView in C#.
 static const int DEBUG_VIEW_NORMALS = 1;
 static const int DEBUG_VIEW_TANGENTS = 2;
+static const int DEBUG_VIEW_SHADOW_MAP = 3;
 
 // The three parts of a highlight, ported from Crest (the usual Cook-Torrance / GGX model).
 
@@ -34,6 +35,80 @@ float GeometrySchlickGGX(float cosAngle, float roughness)
 float3 FresnelSchlick(float cosAngle, float3 f0)
 {
     return f0 + (1.0 - f0) * pow(saturate(1.0 - cosAngle), 5.0);
+}
+
+// Where a point in the world is in the shadow map: xy = the place in the picture, from 0 to 1, and z = how close it is
+// to the sun (1 = close, 0 = far). Outside 0 to 1, it isn't on the map.
+float3 getShadowPosition(float3 worldPosition)
+{
+    // No divide by w, as a camera needs: the sun's rays are parallel, so w is always 1.
+    float3 position = mul(pc.scene.lightViewProjection, float4(worldPosition, 1.0)).xyz;
+    return float3(position.xy * 0.5 + 0.5, position.z);   // xy goes from -1 to 1, and a picture from 0 to 1
+}
+
+bool isOnShadowMap(float3 shadowPosition)
+{
+    return all(shadowPosition >= 0.0) && all(shadowPosition <= 1.0);
+}
+
+// How close to the sun the first thing its light hits is, at this place in the map.
+float readShadowMap(float2 uv)
+{
+    // SampleLevel: always the full-size picture. The map has no smaller copies.
+    return textures[pc.scene.shadowMapIndex].SampleLevel(uv, 0.0).r;
+}
+
+// 1 if the sun reaches a point this close to it, 0 if the map has something closer at this place. Closer is larger
+// (reversed depth).
+float compareWithShadowMap(float2 uv, float depth)
+{
+    return readShadowMap(uv) > depth ? 0.0 : 1.0;
+}
+
+// How much of the sun's light gets here: 1 = all of it, 0 = something is in the way.
+// The normal is the surface's own, without the normal map: the shadow map only knows the real shape.
+float getShadow(float3 worldPosition, float3 surfaceNormal)
+{
+    // A pixel of the map covers a small patch of the surface, but holds only one depth. So parts of the patch seem to be
+    // behind themselves, which gives stripes (shadow acne). Moving the point off the surface first prevents that.
+    float3 toLight = -pc.scene.lightDirection;
+    float3 position = worldPosition + toLight * pc.scene.shadowBias + surfaceNormal * pc.scene.shadowNormalBias;
+
+    float3 shadowPosition = getShadowPosition(position);
+    if (!isOnShadowMap(shadowPosition))
+        return 1.0;   // the map doesn't know, so assume there's nothing in the way
+
+    if (pc.scene.softShadows == 0)
+        return compareWithShadowMap(shadowPosition.xy, shadowPosition.z);
+
+    // PCF: ask the 3 x 3 pixels of the map around this point, and average the answers. Averaging the depths instead would
+    // give a depth where there's nothing at all.
+    float width, height;
+    textures[pc.scene.shadowMapIndex].GetDimensions(width, height);
+    float2 pixelSize = 1.0 / float2(width, height);
+
+    float lit = 0.0;
+    for (int y = -1; y <= 1; y++)
+    {
+        for (int x = -1; x <= 1; x++)
+        {
+            float2 offset = float2(x, y) * pixelSize;
+            lit += compareWithShadowMap(shadowPosition.xy + offset, shadowPosition.z);
+        }
+    }
+    return lit / 9.0;
+}
+
+// What the sun sees at this place, as a shade of grey.
+float3 showShadowMap(float3 worldPosition)
+{
+    float3 shadowPosition = getShadowPosition(worldPosition);
+    if (!isOnShadowMap(shadowPosition))
+        return float3(1.0, 0.0, 0.0);
+
+    float depth = readShadowMap(shadowPosition.xy);
+    // The box is 100 units deep, but the scene only fills a little of it. Show the middle 20, or it's all the same grey.
+    return float3(saturate((depth - 0.5) * 5.0 + 0.5));
 }
 
 [shader("fragment")]
@@ -68,6 +143,8 @@ float4 fragmentMain(VSOutput input) : SV_Target
         return float4(normal * 0.5 + 0.5, 1.0);
     if (pc.scene.debugView == DEBUG_VIEW_TANGENTS)
         return float4(normalize(input.tangent.xyz) * 0.5 + 0.5, 1.0);
+    if (pc.scene.debugView == DEBUG_VIEW_SHADOW_MAP)
+        return float4(showShadowMap(input.worldPosition), 1.0);
 
     float3 toLight = -pc.scene.lightDirection;
     float3 toCamera = normalize(pc.scene.cameraPosition - input.worldPosition);
@@ -88,13 +165,12 @@ float4 fragmentMain(VSOutput input) : SV_Target
     // Light that wasn't reflected goes into the surface and comes out coloured. Metals swallow it instead.
     float3 diffuse = (1.0 - fresnel) * (1.0 - metallic) * baseColor / PI;
 
+    // Only the sun is blocked. The ambient light below comes from all around, so it still gets there.
     float3 color = (diffuse + specular) * pc.scene.lightColor * ndotl;
+    color *= getShadow(input.worldPosition, normalize(input.normal));
     color += baseColor * pc.scene.ambient;   // a stand-in for light from the surroundings
 
-    // Tonemapping (Reinhard): squeezes any brightness into 0-1, so highlights roll off instead of clipping.
-    // Moves to its own pass with HDR, in the lighting stage. The sRGB swapchain does the gamma.
-    color = color / (color + 1.0);
-
+    // Can be brighter than 1. tonemap.slang makes it fit the screen.
     return float4(color, 1.0);
 
     // Other views, for debugging:

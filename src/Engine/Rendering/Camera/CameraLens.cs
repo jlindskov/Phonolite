@@ -10,6 +10,15 @@ public struct CameraLens
     public float Near = 0.1f;
     public float Far = 1000f;
 
+    /// <summary>
+    /// How bright the picture is, in stops: 0 = unchanged, +1 = twice the light, -1 = half. Like a fader in dB, equal
+    /// steps look about equally big.
+    /// </summary>
+    public float Exposure = 0f;
+
+    /// <summary>The curve that makes the picture fit the screen, after the exposure.</summary>
+    public Tonemapper Tonemapper = Tonemapper.AgX;
+
     public CameraLens() { }
 
     /// <summary>

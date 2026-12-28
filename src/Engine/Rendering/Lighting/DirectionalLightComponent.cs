@@ -17,11 +17,23 @@ public sealed class DirectionalLightComponent : SpatialComponent
     /// <summary>Light that reaches every surface, so the side facing away isn't pure black.</summary>
     public float3 Ambient = new(0.1f, 0.1f, 0.1f);
 
+    /// <summary>See DirectionalLight.ShadowBias: too little gives stripes, too much and shadows come loose.</summary>
+    public float ShadowBias = 0.005f;
+
+    /// <summary>See DirectionalLight.ShadowNormalBias.</summary>
+    public float ShadowNormalBias = 0.02f;
+
+    /// <summary>See DirectionalLight.SoftShadows.</summary>
+    public bool SoftShadows = true;
+
     public DirectionalLight GetLight() => new()
     {
         Direction = WorldForward,
         Color = Color,
         Intensity = Intensity,
         Ambient = Ambient,
+        ShadowBias = ShadowBias,
+        ShadowNormalBias = ShadowNormalBias,
+        SoftShadows = SoftShadows,
     };
 }

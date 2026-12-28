@@ -10,4 +10,7 @@ public enum DebugView
     None = 0,
     Normals = 1,
     Tangents = 2,
+
+    /// <summary>The shadow map, laid over the scene. Lighter is closer to the sun, and red is outside the map.</summary>
+    ShadowMap = 3,
 }

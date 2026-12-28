@@ -17,9 +17,14 @@ internal sealed class VulkanPipeline : IDisposable
     /// Size in bytes of the shader's push-constant struct, or 0 for none. Must match the C# struct that's pushed
     /// (pass sizeof(YourStruct)). Vulkan guarantees at least 128 bytes.
     /// </param>
+    /// <param name="colorFormat">Undefined for a pass that only draws depth.</param>
     /// <param name="textureLayout">Descriptor set 0: the bindless texture array.</param>
-    public unsafe VulkanPipeline(VulkanContext context, VkFormat colorFormat, string shaderName, int pushConstantSize,
-        VkDescriptorSetLayout textureLayout)
+    public unsafe VulkanPipeline(VulkanContext context, 
+        VkFormat colorFormat, 
+        string shaderName, 
+        int pushConstantSize,
+        VkDescriptorSetLayout textureLayout,
+        VkFormat depthFormat, VkSampleCountFlags sampleCount)
     {
         _context = context;
         byte[] vertCode = LoadSpirv($"{shaderName}.vert.spv");
@@ -31,11 +36,12 @@ internal sealed class VulkanPipeline : IDisposable
         using var stages = new ShaderStages(context.Device,
             [Presets.ShaderStage.Vertex(vert), Presets.ShaderStage.Fragment(frag)], null);
         
+        bool hasColor = colorFormat != VkFormat.Undefined;
         var rendering = new VkPipelineRenderingCreateInfo
         {
-            ColorAttachmentCount = 1,
-            ColorAttachmentFormats = &colorFormat,
-            DepthAttachmentFormat = VulkanSwapchain.DepthFormat,
+            ColorAttachmentCount = hasColor ? 1 : 0,
+            ColorAttachmentFormats = hasColor ? &colorFormat : null,
+            DepthAttachmentFormat = depthFormat,
         };
         
         var dynamicStates = stackalloc VkDynamicState[] { VkDynamicState.Viewport, VkDynamicState.Scissor };
@@ -45,13 +51,13 @@ internal sealed class VulkanPipeline : IDisposable
         // Reversed depth (see CameraLens.GetProjection): closer is larger. BRUTAL's presets assume the opposite.
         var depthStencil = new VkPipelineDepthStencilStateCreateInfo
         {
-            DepthTestEnable = true,
-            DepthWriteEnable = true,
+            DepthTestEnable = depthFormat != VkFormat.Undefined,
+            DepthWriteEnable = depthFormat != VkFormat.Undefined,
             DepthCompareOp = VkCompareOp.GreaterOrEqual,
         };
 
         // Has to match the images it draws into.
-        var multisample = new VkPipelineMultisampleStateCreateInfo { RasterizationSamples = VulkanSwapchain.SampleCount };
+        var multisample = new VkPipelineMultisampleStateCreateInfo { RasterizationSamples = sampleCount };
 
         var vertexInput = new VkPipelineVertexInputStateCreateInfo();
         // One push-constant range, visible to both stages, starting at offset 0. The draw's PushConstants call
@@ -80,7 +86,8 @@ internal sealed class VulkanPipeline : IDisposable
                 DynamicState =  &dynamicState,
                 RasterizationState = Presets.Rasterization.Fill.CullNone,
                 MultisampleState = &multisample,
-                ColorBlendState = Presets.BlendState.BlendNone,
+                // The preset is for one colour image, so without one there's no blend state either.
+                ColorBlendState = hasColor ? Presets.BlendState.BlendNone : null,
                 DepthStencilState = &depthStencil,
                 Layout = Layout,
 

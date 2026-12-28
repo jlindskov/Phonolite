@@ -5,7 +5,7 @@ namespace Phonolite.Rendering.Vulkan;
 
 /// <summary>
 /// What every draw in a frame shares, written once per frame by BeginScene. Must match SceneData in
-/// shaders/include/mesh_common.slang field for field.
+/// shaders/include/mesh_data.slang field for field.
 /// </summary>
 [StructLayout(LayoutKind.Sequential)]
 internal struct SceneData
@@ -16,4 +16,9 @@ internal struct SceneData
     public float3 LightColor;         // offset 88, colour * intensity
     public float3 Ambient;            // offset 100
     public DebugView DebugView;       // offset 112, an enum is an int
+    public float4x4 LightViewProjection;   // offset 116, from the world to the shadow map
+    public int ShadowMapIndex;        // offset 180, the shadow map's slot in the bindless array
+    public float ShadowBias;          // offset 184, towards the light, in world units
+    public float ShadowNormalBias;    // offset 188, away from the surface, in world units
+    public int SoftShadows;           // offset 192, 1 = on. Not a bool: that's 1 byte in C#, but 4 in the shader
 }

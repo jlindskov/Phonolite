@@ -104,7 +104,7 @@ public sealed class Application : IDisposable
             // BeginFrame returns false when there's nothing to draw (minimized, or the swapchain was just rebuilt).
             if (Renderer.BeginFrame() is { } context)
             {
-                using (Profiler.Scope("Record drawing"))   // only writes the commands. See Profiler.Gpu for the drawing itself
+                using (Profiler.Scope("Collect draws"))   // only fills a list. Renderer.EndFrame records it, and the GPU does the drawing
                     _layerStack.RenderAll(context);
                 Renderer.EndFrame();
             }
