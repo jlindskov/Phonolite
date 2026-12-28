@@ -43,7 +43,7 @@ internal sealed class VulkanRenderer : IRenderer, IImGuiRenderer
     private readonly VulkanRenderContext _renderContext;
     private readonly VulkanUploader _uploader;
 
-    private readonly RenderGraph _graph = new();
+    private readonly RenderGraph _graph;
     private readonly GraphTexture _shadowMapTexture = new(Barriers.Depth);
     private readonly GraphTexture _sceneColorTexture = new(Barriers.Color);
     private readonly GraphTexture _sceneDepthTexture = new(Barriers.Depth);
@@ -87,6 +87,7 @@ internal sealed class VulkanRenderer : IRenderer, IImGuiRenderer
         for (var i = 0; i < FramesInFlight; i++)
             _frames[i] = new FrameData(_context, i);
         _gpuTimer = new VulkanGpuTimer(_context, FramesInFlight);
+        _graph = new RenderGraph(_gpuTimer);
 
         _swapchainSize = window.FrameBufferSize;
         _swapchain = new VulkanSwapchain(_context, _swapchainSize);
@@ -143,16 +144,16 @@ internal sealed class VulkanRenderer : IRenderer, IImGuiRenderer
         _drawTonemapPass = DrawTonemapPass;
         _drawUiPass = DrawUiPass;
 
-        _shadowMapTexture.SetImage(_shadowMap.Image);
+        _shadowMapTexture.SetImage(_shadowMap.Image, _shadowMap.View, _shadowMap.Extent);
         SetSceneImages();
     }
 
     /// <summary>Tells the graph about the scene's images. Call it again when they've been made again.</summary>
     private void SetSceneImages()
     {
-        _sceneColorTexture.SetImage(_sceneTarget.ColorImage);
-        _sceneDepthTexture.SetImage(_sceneTarget.DepthImage);
-        _sceneResolvedTexture.SetImage(_sceneTarget.ResolvedImage);
+        _sceneColorTexture.SetImage(_sceneTarget.ColorImage, _sceneTarget.ColorView, _sceneTarget.Extent);
+        _sceneDepthTexture.SetImage(_sceneTarget.DepthImage, _sceneTarget.DepthView, _sceneTarget.Extent);
+        _sceneResolvedTexture.SetImage(_sceneTarget.ResolvedImage, _sceneTarget.ResolvedView, _sceneTarget.Extent);
     }
 
     public string DeviceName => _context.DeviceName;
@@ -224,7 +225,8 @@ internal sealed class VulkanRenderer : IRenderer, IImGuiRenderer
         _renderContext.End();
         
         // Which image of the window we got changes every frame. It was last shown on screen.
-        _windowTexture.SetImage(_swapchain.GetImage(_imageIndex), TextureUse.Present);
+        _windowTexture.SetImage(_swapchain.GetImage(_imageIndex), _swapchain.GetImageView(_imageIndex), _swapchain.Extent,
+            TextureUse.Present);
 
         BuildGraph();
         _graph.Execute(frame.CommandBuffer);
@@ -293,27 +295,27 @@ internal sealed class VulkanRenderer : IRenderer, IImGuiRenderer
     /// <summary>The frame's passes, in order, with the textures each one uses. The graph works out the barriers.</summary>
     private void BuildGraph()
     {
-        _graph.AddPass(_drawShadowPass)
-            .Overwrites(_shadowMapTexture, TextureUse.DepthWrite);
+        _graph.AddPass("Shadow", _drawShadowPass)
+            .DrawsDepth(_shadowMapTexture, VkAttachmentLoadOp.Clear, keep: true);
 
-        _graph.AddPass(_drawScenePass)
+        _graph.AddPass("Scene", _drawScenePass)
             .Uses(_shadowMapTexture, TextureUse.ShaderRead)
-            .Overwrites(_sceneColorTexture, TextureUse.ColorWrite)
-            .Overwrites(_sceneResolvedTexture, TextureUse.ColorWrite)
-            .Overwrites(_sceneDepthTexture, TextureUse.DepthWrite);
+            .DrawsColor(_sceneColorTexture, VkAttachmentLoadOp.Clear, new float4(0.1f, 0.1f, 0.1f, 1.0f),
+                resolveTo: _sceneResolvedTexture)
+            .DrawsDepth(_sceneDepthTexture, VkAttachmentLoadOp.Clear, keep: false);
 
-        _graph.AddPass(_drawTonemapPass)
+        _graph.AddPass("Tonemap", _drawTonemapPass)
             .Uses(_sceneResolvedTexture, TextureUse.ShaderRead)
-            .Overwrites(_windowTexture, TextureUse.ColorWrite);
+            .DrawsColor(_windowTexture, VkAttachmentLoadOp.DontCare);
 
         if (_imGui is not null)
         {
-            _graph.AddPass(_drawUiPass)
+            _graph.AddPass("UI", _drawUiPass)
                 .Uses(_windowTexture, TextureUse.ColorWrite);   // on top of the picture, so it needs what's there
         }
 
         // Draws nothing: it's only here to make the window's image ready to be shown.
-        _graph.AddPass(null)
+        _graph.AddPass("Present", null)
             .Uses(_windowTexture, TextureUse.Present);
     }
 
@@ -321,121 +323,31 @@ internal sealed class VulkanRenderer : IRenderer, IImGuiRenderer
     /// Draws the depth of the scene as the sun sees it into the shadow map. Runs every frame, also when nothing casts a
     /// shadow: then the clear leaves an empty map, which means everything is lit.
     /// </summary>
-    private unsafe void DrawShadowPass(CommandBuffer commandBuffer)
+    private void DrawShadowPass(CommandBuffer commandBuffer)
     {
         using var scope = Profiler.Scope("Record shadows");
-
-        var depthAttachment = new VkRenderingAttachmentInfo
-        {
-            ImageView = _shadowMap.View,
-            ImageLayout = VkImageLayout.DepthAttachmentOptimal,
-            LoadOp = VkAttachmentLoadOp.Clear,
-            StoreOp = VkAttachmentStoreOp.Store,   // unlike the scene's depth, this is what the pass is for
-            ClearValue = new VkClearDepthStencilValue { Depth = 0.0f },   // 0 = far away, reversed like the scene's
-        };
-
-        var extent = _shadowMap.Extent;
-        _gpuTimer.BeginPass(commandBuffer, "Shadow");
-        commandBuffer.BeginRendering(
-            new VkRenderingInfo
-            {
-                RenderArea = new VkRect2D(extent),
-                LayerCount = 1,
-                DepthAttachment = &depthAttachment,
-            }
-        );
-
-        // Not flipped like the scene's: only a shader looks at the map. So it's upside down in RenderDoc.
-        commandBuffer.SetViewport(0, [new VkViewport { Width = extent.Width, Height = extent.Height, MaxDepth = 1 }]);
-        commandBuffer.SetScissor(0, [new VkRect2D(extent)]);
-
+        // The graph's viewport isn't flipped like the scene's: only a shader looks at the map. So it's upside down in RenderDoc.
         _renderContext.RecordShadows(commandBuffer);
-
-        commandBuffer.EndRendering();
-        _gpuTimer.EndPass(commandBuffer);
     }
 
     /// <summary>Draws everything the layers asked for this frame into the HDR scene image.</summary>
-    private unsafe void DrawScenePass(CommandBuffer commandBuffer)
+    private void DrawScenePass(CommandBuffer commandBuffer)
     {
         using var scope = Profiler.Scope("Record scene");
 
-        // Draw into the MSAA image. EndRendering then averages the samples of each pixel into the resolved image.
-        var colorAttachment = new VkRenderingAttachmentInfo
-        {
-            ImageView = _sceneTarget.ColorView,
-            ImageLayout = VkImageLayout.ColorAttachmentOptimal,
-            ResolveMode = VkResolveModeFlags.AverageBit,
-            ResolveImageView = _sceneTarget.ResolvedView,
-            ResolveImageLayout = VkImageLayout.ColorAttachmentOptimal,
-            LoadOp = VkAttachmentLoadOp.Clear,
-            StoreOp = VkAttachmentStoreOp.DontCare,   // only the averaged result is kept, and that's always stored
-            ClearValue = new VkClearColorValue { Float32 = new float4(0.1f, 0.1f, 0.1f, 1.0f) },
-        };
-        var depthAttachment = new VkRenderingAttachmentInfo
-        {
-            ImageView = _sceneTarget.DepthView,
-            ImageLayout = VkImageLayout.DepthAttachmentOptimal,
-            LoadOp = VkAttachmentLoadOp.Clear,
-            StoreOp = VkAttachmentStoreOp.DontCare,   // nobody reads depth after the frame, so don't write it back
-            ClearValue = new VkClearDepthStencilValue { Depth = 0.0f },   // 0 = far plane (reversed, see CameraLens.GetProjection)
-        };
-
-        _gpuTimer.BeginPass(commandBuffer, "Scene");
-        commandBuffer.BeginRendering(
-            new VkRenderingInfo
-            {
-                RenderArea = new VkRect2D(_sceneTarget.Extent),
-                LayerCount = 1,
-                ColorAttachmentCount = 1,
-                ColorAttachments = &colorAttachment,
-                DepthAttachment = &depthAttachment,
-            }
-        );
-        
-        
+        // Flipped, instead of the graph's viewport: in Vulkan Y points down, and in our 3D world it points up.
         var extent = _sceneTarget.Extent;
-        var viewport = new VkViewport
-            { Y = extent.Height, Width = extent.Width, Height = -(float)extent.Height, MaxDepth = 1 };
+        commandBuffer.SetViewport(0,
+            [new VkViewport { Y = extent.Height, Width = extent.Width, Height = -(float)extent.Height, MaxDepth = 1 }]);
 
-        commandBuffer.SetViewport(0, [viewport]);
-        commandBuffer.SetScissor(0, [new VkRect2D(extent)]);
-        
         _renderContext.RecordScene(commandBuffer);
-        
-        
-        commandBuffer.EndRendering();
-        _gpuTimer.EndPass(commandBuffer);
-
     }
 
     /// <summary>Turns the HDR scene into colours the window can show, and draws them into the swapchain image.</summary>
-    private unsafe void DrawTonemapPass(CommandBuffer commandBuffer)
+    private void DrawTonemapPass(CommandBuffer commandBuffer)
     {
-        var colorAttachment = new VkRenderingAttachmentInfo
-        {
-            ImageView = _swapchain.GetImageView(_imageIndex),
-            ImageLayout = VkImageLayout.ColorAttachmentOptimal,
-            LoadOp = VkAttachmentLoadOp.DontCare,   // the triangle covers every pixel, so there's nothing to clear
-            StoreOp = VkAttachmentStoreOp.Store,
-        };
-
-        _gpuTimer.BeginPass(commandBuffer, "Tonemap");
-        commandBuffer.BeginRendering(
-            new VkRenderingInfo
-            {
-                RenderArea = new VkRect2D(_swapchain.Extent),
-                LayerCount = 1,
-                ColorAttachmentCount = 1,
-                ColorAttachments = &colorAttachment,
-            }
-        );
-
-        // Not flipped like the scene's: the shader reads the pixel it's drawing, so the picture is already the right way up.
-        var extent = _swapchain.Extent;
-        commandBuffer.SetViewport(0, [new VkViewport { Width = extent.Width, Height = extent.Height, MaxDepth = 1 }]);
-        commandBuffer.SetScissor(0, [new VkRect2D(extent)]);
-
+        using var scope = Profiler.Scope("Tone mapping");
+        
         commandBuffer.BindPipeline(VkPipelineBindPoint.Graphics, _tonemapPipeline.Handle);
         // Again, because the scene's binding doesn't carry over: this pipeline has other push constants.
         commandBuffer.BindDescriptorSets(VkPipelineBindPoint.Graphics, _tonemapPipeline.Layout, 0, [_bindlessTextures.Set], []);
@@ -450,18 +362,10 @@ internal sealed class VulkanRenderer : IRenderer, IImGuiRenderer
                 Tonemapper = _renderContext.Tonemapper,
             });
         commandBuffer.Draw(3, 1, 0, 0);
-
-        commandBuffer.EndRendering();
-        _gpuTimer.EndPass(commandBuffer);
     }
 
     /// <summary>Draws ImGui on top of everything. Only added to the graph when there is an ImGui.</summary>
-    private void DrawUiPass(CommandBuffer commandBuffer)
-    {
-        _gpuTimer.BeginPass(commandBuffer, "UI");
-        _imGui!.Draw(commandBuffer, _imageIndex);
-        _gpuTimer.EndPass(commandBuffer);
-    }
+    private void DrawUiPass(CommandBuffer commandBuffer) => _imGui!.Draw(commandBuffer, _imageIndex);
 
     public IDisposable CreateImGuiBackend() => _imGui = new VulkanImGui(_context, _swapchain, FramesInFlight);
 
