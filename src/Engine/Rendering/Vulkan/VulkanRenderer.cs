@@ -44,11 +44,11 @@ internal sealed class VulkanRenderer : IRenderer, IImGuiRenderer
     private readonly VulkanUploader _uploader;
 
     private readonly RenderGraph _graph;
-    private readonly GraphTexture _shadowMapTexture = new(Barriers.Depth);
-    private readonly GraphTexture _sceneColorTexture = new(Barriers.Color);
-    private readonly GraphTexture _sceneDepthTexture = new(Barriers.Depth);
-    private readonly GraphTexture _sceneResolvedTexture = new(Barriers.Color);
-    private readonly GraphTexture _windowTexture = new(Barriers.Color);   // another swapchain image every frame
+    private readonly GraphTexture _shadowMapTexture = new("Shadow map", Barriers.Depth);
+    private readonly GraphTexture _sceneColorTexture = new("MSAA colour", Barriers.Color);
+    private readonly GraphTexture _sceneDepthTexture = new("Scene depth", Barriers.Depth);
+    private readonly GraphTexture _sceneResolvedTexture = new("Resolved colour", Barriers.Color);
+    private readonly GraphTexture _windowTexture = new("Window", Barriers.Color);   // another swapchain image every frame
 
     // The passes' functions, kept here so that adding them to the graph doesn't make new objects every frame.
     private readonly Action<CommandBuffer> _drawShadowPass;
@@ -157,6 +157,8 @@ internal sealed class VulkanRenderer : IRenderer, IImGuiRenderer
     }
 
     public string DeviceName => _context.DeviceName;
+
+    public RenderGraphReport GraphReport => _graph.Report;
 
     public void WaitIdle() => _context.Device.WaitIdle();
 

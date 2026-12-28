@@ -29,6 +29,7 @@ public sealed class CubesLayer : Layer
     private readonly Camera _camera = new() { Position = new float3(0f, 9f, 24f) };
     private FlyCameraController _cameraController = null!;   // set in OnAttach
     private bool _showProfiler = true;
+    private bool _showRenderGraph;
 
     public override void OnAttach()
     {
@@ -97,11 +98,14 @@ public sealed class CubesLayer : Layer
             // AlwaysClamp: also when you type a number with Cmd+click.
             ImGui.SliderInt("Cubes"u8, ref _count, 0, MaxCubes, default, ImGuiSliderFlags.AlwaysClamp);
             ImGui.Checkbox("Show profiler"u8, ref _showProfiler);
+            ImGui.Checkbox("Show render graph"u8, ref _showRenderGraph);
         }
         ImGui.End();
 
         if (_showProfiler)
             ProfilerPanel.Draw(ref _showProfiler);
+        if (_showRenderGraph)
+            RenderGraphPanel.Draw(App.Renderer.GraphReport, ref _showRenderGraph);
     }
 
     public override void OnEvent(Event e)

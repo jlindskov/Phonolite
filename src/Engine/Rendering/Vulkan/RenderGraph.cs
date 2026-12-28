@@ -9,8 +9,9 @@ namespace Phonolite.Rendering.Vulkan;
 /// A texture as the render graph sees it: the image, and what it was last used for. That memory lasts from frame to
 /// frame, because the previous frame may still be using the image when the next one starts.
 /// </summary>
-internal sealed class GraphTexture(VkImageSubresourceRange range)
+internal sealed class GraphTexture(string name, VkImageSubresourceRange range)
 {
+    public string Name { get; } = name;
     public VkImage Image { get; private set; }
     public VkImageView View { get; private set; }
     public VkExtent2D Extent { get; private set; }
@@ -107,9 +108,9 @@ internal sealed class RenderGraph(VulkanGpuTimer gpuTimer)
             _depth = null;
         }
 
-        internal void Execute(CommandBuffer commandBuffer, VulkanGpuTimer gpuTimer)
+        internal void Execute(CommandBuffer commandBuffer, VulkanGpuTimer gpuTimer, RenderGraphReport report)
         {
-            PlaceBarriers(commandBuffer);
+            PlaceBarriers(commandBuffer, report.AddPass(_name));
             if (_record is null)
                 return;
 
@@ -128,16 +129,20 @@ internal sealed class RenderGraph(VulkanGpuTimer gpuTimer)
             gpuTimer.EndPass(commandBuffer);
         }
 
-        private void PlaceBarriers(CommandBuffer commandBuffer)
+        private void PlaceBarriers(CommandBuffer commandBuffer, PassReport report)
         {
             foreach (var use in _uses)
             {
                 var texture = use.Texture;
                 var from = use.Overwrite ? texture.LastUse.Discard() : texture.LastUse;
 
-                if (NeedsBarrier(from, use.How))
+                bool needsBarrier = NeedsBarrier(from, use.How);
+                if (needsBarrier)
                     Barriers.TransitionImage(commandBuffer, texture.Image, texture.Range, from, use.How);
 
+                // No name: a new image, which hasn't been used yet.
+                report.Add(new PassTexture(
+                    texture.Name, from.Name ?? "New", use.How.Name, needsBarrier, Discarded: use.Overwrite));
                 texture.LastUse = use.How;
             }
         }
@@ -192,6 +197,9 @@ internal sealed class RenderGraph(VulkanGpuTimer gpuTimer)
     private readonly List<Pass> _passes = [];
     private int _passCount;
 
+    /// <summary>What the last Execute did.</summary>
+    public RenderGraphReport Report { get; } = new();
+
     /// <summary>
     /// Adds a pass. <paramref name="name"/> is what the profiler shows. <paramref name="record"/> records its drawing,
     /// after its barriers. Null: it only has barriers.
@@ -210,8 +218,9 @@ internal sealed class RenderGraph(VulkanGpuTimer gpuTimer)
     /// <summary>Records every pass with its barriers, then empties the graph for the next frame.</summary>
     public void Execute(CommandBuffer commandBuffer)
     {
+        Report.Clear();
         for (int i = 0; i < _passCount; i++)
-            _passes[i].Execute(commandBuffer, gpuTimer);
+            _passes[i].Execute(commandBuffer, gpuTimer, Report);
         _passCount = 0;
     }
 

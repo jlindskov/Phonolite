@@ -10,6 +10,12 @@ public interface IRenderer : IDisposable
     /// <summary>The GPU in use, e.g. "NVIDIA GeForce RTX 4070".</summary>
     string DeviceName { get; }
 
+    /// <summary>
+    /// The passes of the last frame, their textures and the barriers between them. For debugging: the same object is
+    /// written again every frame, so read it and don't keep it.
+    /// </summary>
+    RenderGraphReport GraphReport { get; }
+
     /// <summary>Blocks until the GPU has finished all submitted work (shutdown, swapchain rebuilds).</summary>
     void WaitIdle();
 

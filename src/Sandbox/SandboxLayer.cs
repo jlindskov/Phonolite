@@ -46,6 +46,7 @@ public sealed class SandboxLayer : Layer
     private DebugView _debugView = DebugView.None;
     private bool _showImGuiDemo;
     private bool _showProfiler = true;
+    private bool _showRenderGraph;
     private SoundHandle sound; 
 
     // The sound started from the Sound panel. Space plays its own copies on top.
@@ -345,6 +346,7 @@ public sealed class SandboxLayer : Layer
 
             ImGui.SeparatorText("Testing"u8);
             ImGui.Checkbox("Show profiler"u8, ref _showProfiler);
+            ImGui.Checkbox("Show render graph"u8, ref _showRenderGraph);
             ImGui.Checkbox("Show ImGui demo"u8, ref _showImGuiDemo);
         }
         ImGui.End();   // always, even when Begin returned false (collapsed)
@@ -353,6 +355,8 @@ public sealed class SandboxLayer : Layer
 
         if (_showProfiler)
             ProfilerPanel.Draw(ref _showProfiler);
+        if (_showRenderGraph)
+            RenderGraphPanel.Draw(App.Renderer.GraphReport, ref _showRenderGraph);
 
         if (_showImGuiDemo)
             ImGui.ShowDemoWindow(ref _showImGuiDemo);
