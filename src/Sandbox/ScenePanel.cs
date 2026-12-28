@@ -244,6 +244,7 @@ public sealed class ScenePanel
                 ImGui.DragFloat("Near"u8, ref camera.Lens.Near, 0.01f, 0.01f, 10f, default, clamp);
                 ImGui.DragFloat("Far"u8, ref camera.Lens.Far, 1f, 11f, 10000f, default, clamp);   // always beyond near
                 ImGui.SliderFloat("Exposure"u8, ref camera.Lens.Exposure, -10f, 10f, "%+.1f stops"u8);
+                ImGui.SliderFloat("Bloom"u8, ref camera.Lens.Bloom, 0f, 0.2f, "%.3f"u8);
                 DrawTonemapper(ref camera.Lens.Tonemapper);
                 break;
 

@@ -1,40 +1,33 @@
 // Turns the HDR image of the scene, where brightness has no upper limit, into colours a screen can show.
 // Draws one triangle over the whole screen: Draw(3), with no vertex or index buffer.
 
-// Must match TonemapPushConstants in C#: 16 bytes.
+#include "include/fullscreen.slang"
+
+// Must match TonemapPushConstants in C#: 24 bytes.
 struct PushConstants
 {
     int   sceneTextureIndex;   // offset 0: the HDR image's slot in textures[]
     float exposure;            // offset 4, in stops: 0 = unchanged, +1 = twice as bright, -1 = half
     int   debugView;           // offset 8, a DebugView: 0 = the normal picture
     int   tonemapper;          // offset 12, a Tonemapper: which curve
+    int   bloomTextureIndex;   // offset 16: the finished bloom's slot in textures[]
+    float bloomStrength;       // offset 20: 0 = no bloom, 1 = only the bloom
 };
 
 // Must match Tonemapper in C#.
 static const int TONEMAPPER_ACES = 1;
 static const int TONEMAPPER_AGX = 2;
 
+// Must match DebugView in C#.
+static const int DEBUG_VIEW_BLOOM = 4;
+
+// Must match LevelCount in VulkanBloom.cs.
+static const int BLOOM_LEVEL_COUNT = 5;
+
 // The same array as in mesh_common.slang.
 [[vk::binding(0, 0)]] Sampler2D textures[];
 
 [[vk::push_constant]] PushConstants pc;
-
-struct VSOutput
-{
-    float4 position : SV_Position;
-};
-
-// The corners are (-1, -1), (3, -1) and (-1, 3). The screen goes from -1 to 1, so it fits inside, and the GPU cuts off
-// the rest. Two triangles would also work, but then the pixels along the diagonal are partly drawn twice.
-[shader("vertex")]
-VSOutput vertexMain(uint vertexIndex : SV_VertexID)
-{
-    float2 corner = float2((vertexIndex << 1) & 2, vertexIndex & 2);   // (0, 0), (2, 0), (0, 2)
-
-    VSOutput output;
-    output.position = float4(corner * 2.0 - 1.0, 0.0, 1.0);
-    return output;
-}
 
 // Reinhard: 0 stays 0, 1 becomes 0.5, and very bright values get close to 1 but never reach it.
 float3 tonemapReinhard(float3 color)
@@ -111,6 +104,12 @@ float3 tonemapAgX(float3 color)
 [shader("fragment")]
 float4 fragmentMain(VSOutput input) : SV_Target
 {
+    // The bloom is smaller than the screen, so read by UV (0 to 1), which stretches it over the screen. All its levels
+    // are added together, so divide by how many there are, or it'd be 5 times too bright.
+    float3 bloom = textures[pc.bloomTextureIndex].SampleLevel(input.uv, 0.0).rgb / BLOOM_LEVEL_COUNT;
+    if (pc.debugView == DEBUG_VIEW_BLOOM)
+        return float4(bloom, 1.0);
+
     // In a fragment shader, SV_Position is the pixel being drawn. The HDR image has the same size as the screen, so read
     // exactly that pixel. Load does no filtering, so there are no UVs and the sampler's settings don't matter.
     int2 pixel = int2(input.position.xy);
@@ -119,6 +118,10 @@ float4 fragmentMain(VSOutput input) : SV_Target
     // Debug views show directions as colours, so exposure and the curve would make them wrong.
     if (pc.debugView != 0)
         return float4(color, 1.0);
+
+    // Dry and wet, as in a reverb. Before the curve, while bright things are still as bright as they really are: that's
+    // why only they get a glow you can see.
+    color = color * (1.0 - pc.bloomStrength) + bloom * pc.bloomStrength;
 
     color *= exp2(pc.exposure);
     // One shader for all three: every pixel takes the same case, so the GPU loses nothing on the choice.

@@ -18,13 +18,18 @@ internal sealed class VulkanPipeline : IDisposable
     /// (pass sizeof(YourStruct)). Vulkan guarantees at least 128 bytes.
     /// </param>
     /// <param name="colorFormat">Undefined for a pass that only draws depth.</param>
+    /// <param name="additive">
+    /// Adds the shader's colour to what's already there, instead of replacing it. What's there must have alpha 1, because
+    /// BRUTAL's preset multiplies it by its alpha first.
+    /// </param>
     /// <param name="textureLayout">Descriptor set 0: the bindless texture array.</param>
     public unsafe VulkanPipeline(VulkanContext context, 
         VkFormat colorFormat, 
         string shaderName, 
         int pushConstantSize,
         VkDescriptorSetLayout textureLayout,
-        VkFormat depthFormat, VkSampleCountFlags sampleCount)
+        VkFormat depthFormat, VkSampleCountFlags sampleCount,
+        bool additive = false)
     {
         _context = context;
         byte[] vertCode = LoadSpirv($"{shaderName}.vert.spv");
@@ -87,7 +92,9 @@ internal sealed class VulkanPipeline : IDisposable
                 RasterizationState = Presets.Rasterization.Fill.CullNone,
                 MultisampleState = &multisample,
                 // The preset is for one colour image, so without one there's no blend state either.
-                ColorBlendState = hasColor ? Presets.BlendState.BlendNone : null,
+                ColorBlendState = !hasColor ? null
+                    : additive ? Presets.BlendState.BlendAdditive
+                    : Presets.BlendState.BlendNone,
                 DepthStencilState = &depthStencil,
                 Layout = Layout,
 

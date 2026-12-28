@@ -16,6 +16,12 @@ public struct CameraLens
     /// </summary>
     public float Exposure = 0f;
 
+    /// <summary>
+    /// How much bloom, the glow around bright things, is mixed into the picture: 0 = none, 1 = only the bloom. Like the
+    /// dry/wet knob on a reverb, a little is enough.
+    /// </summary>
+    public float Bloom = 0.04f;
+
     /// <summary>The curve that makes the picture fit the screen, after the exposure.</summary>
     public Tonemapper Tonemapper = Tonemapper.AgX;
 

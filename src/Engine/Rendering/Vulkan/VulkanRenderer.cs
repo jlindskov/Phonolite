@@ -23,6 +23,9 @@ internal sealed class VulkanRenderer : IRenderer, IImGuiRenderer
     /// </summary>
     private const VkFormat SceneColorFormat = VkFormat.R16G16B16A16SFloat;
 
+    /// <summary>How shaders read the scene. Clamp, or the bloom at one edge would come from the opposite edge.</summary>
+    private static readonly TextureSpecification SceneSampling = new() { WrapMode = TextureWrapMode.Clamp };
+
     private readonly IWindow _window;
     private readonly VulkanContext _context;
     private readonly FrameData[] _frames;
@@ -30,6 +33,7 @@ internal sealed class VulkanRenderer : IRenderer, IImGuiRenderer
     private readonly VulkanSwapchain _swapchain;
     private readonly VulkanSceneRenderTarget _sceneTarget;
     private readonly VulkanShadowMap _shadowMap;
+    private readonly VulkanBloom _bloom;
     private readonly VulkanBindlessTextures _bindlessTextures;
     private readonly VulkanTexture _defaultTexture;   // slot 0
     private readonly VulkanTexture _whiteTexture;     // slot 1, TextureHandle.White
@@ -128,7 +132,8 @@ internal sealed class VulkanRenderer : IRenderer, IImGuiRenderer
         Debug.Assert(slot == TextureHandle.FlatNormal.Id, "The flat normal texture must be in TextureHandle.FlatNormal's slot");
 
         // After the three above, because their slot numbers are fixed.
-        _sceneTextureSlot = _bindlessTextures.Register(_sceneTarget.ResolvedView);
+        _sceneTextureSlot = _bindlessTextures.Register(_sceneTarget.ResolvedView, SceneSampling);
+        _bloom = new VulkanBloom(_context, _bindlessTextures, SceneColorFormat, _sceneTarget.Extent, _sceneTextureSlot);
         // Nearest: a blend of two depths is a depth where there's nothing at all.
         int shadowMapSlot = _bindlessTextures.Register(_shadowMap.View,
             new TextureSpecification { Filter = TextureFilter.Nearest, WrapMode = TextureWrapMode.Clamp });
@@ -175,7 +180,8 @@ internal sealed class VulkanRenderer : IRenderer, IImGuiRenderer
                 return null;   // the surface is 0x0 right now (minimizing); try again next frame
             _sceneTarget.Recreate(_swapchain.Extent);   // the swapchain has already waited for the GPU
             SetSceneImages();
-            _bindlessTextures.Update(_sceneTarget.ResolvedView, default, _sceneTextureSlot);   // it's a new image now
+            _bindlessTextures.Update(_sceneTarget.ResolvedView, SceneSampling, _sceneTextureSlot);   // it's a new image now
+            _bloom.Recreate(_sceneTarget.Extent);
             _swapchainSize = size;
             _swapchainOutOfDate = false;
             _imGui?.OnSwapchainRecreated();
@@ -306,8 +312,11 @@ internal sealed class VulkanRenderer : IRenderer, IImGuiRenderer
                 resolveTo: _sceneResolvedTexture)
             .DrawsDepth(_sceneDepthTexture, VkAttachmentLoadOp.Clear, keep: false);
 
+        _bloom.AddPasses(_graph, _sceneResolvedTexture);
+
         _graph.AddPass("Tonemap", _drawTonemapPass)
             .Uses(_sceneResolvedTexture, TextureUse.ShaderRead)
+            .Uses(_bloom.Result,  TextureUse.ShaderRead)
             .DrawsColor(_windowTexture, VkAttachmentLoadOp.DontCare);
 
         if (_imGui is not null)
@@ -362,6 +371,8 @@ internal sealed class VulkanRenderer : IRenderer, IImGuiRenderer
                 Exposure = _renderContext.Exposure,
                 DebugView = _renderContext.DebugView,
                 Tonemapper = _renderContext.Tonemapper,
+                BloomTextureIndex = _bloom.ResultSlot,
+                BloomStrength = _renderContext.Bloom,
             });
         commandBuffer.Draw(3, 1, 0, 0);
     }
@@ -427,6 +438,7 @@ internal sealed class VulkanRenderer : IRenderer, IImGuiRenderer
             frame.Dispose();
         }
           
+        _bloom.Dispose();
         _shadowMap.Dispose();
         _sceneTarget.Dispose();
         _swapchain.Dispose();

@@ -311,6 +311,7 @@ public sealed class SandboxLayer : Layer
             ImGui.SliderAngle("Pitch"u8, ref _camera.Pitch, -85f, 85f);
             ImGui.SliderAngle("Field of view"u8, ref _camera.Lens.FieldOfView, 20f, 120f);
             ImGui.SliderFloat("Exposure"u8, ref _camera.Lens.Exposure, -10f, 10f, "%+.1f stops"u8);
+            ImGui.SliderFloat("Bloom"u8, ref _camera.Lens.Bloom, 0f, 0.2f, "%.3f"u8);
             ScenePanel.DrawTonemapper(ref _camera.Lens.Tonemapper);
 
             ImGui.SeparatorText("Flying (F or right mouse)"u8);
@@ -326,6 +327,7 @@ public sealed class SandboxLayer : Layer
             if (ImGui.RadioButton("Tangents"u8, _debugView == DebugView.Tangents)) _debugView = DebugView.Tangents;
             ImGui.SameLine();
             if (ImGui.RadioButton("Shadow map"u8, _debugView == DebugView.ShadowMap)) _debugView = DebugView.ShadowMap;
+            if (ImGui.RadioButton("Bloom##DebugView"u8, _debugView == DebugView.Bloom)) _debugView = DebugView.Bloom;
 
             ImGui.SeparatorText("Materials"u8);
             // | and not ||: || would skip drawing the later sliders while an earlier one is being changed.

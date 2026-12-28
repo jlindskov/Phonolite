@@ -34,6 +34,7 @@ internal sealed class VulkanRenderContext(
 
     /// <summary>From this frame's camera, in stops, for the tonemap pass.</summary>
     public float Exposure { get; private set; }
+    public float Bloom { get; private set; }
 
     /// <summary>From this frame's camera too.</summary>
     public Tonemapper Tonemapper { get; private set; }
@@ -48,6 +49,7 @@ internal sealed class VulkanRenderContext(
         _sceneStarted = false;
         DebugView = DebugView.None;
         Exposure = 0f;
+        Bloom = 0f;
         Tonemapper = Tonemapper.Reinhard;
         _aspect = aspectRatio;
         _frameData = frameData;
@@ -71,6 +73,7 @@ internal sealed class VulkanRenderContext(
         _sceneStarted = true;
         DebugView = debugView;
         Exposure = camera.Lens.Exposure;
+        Bloom = camera.Lens.Bloom;
         Tonemapper = camera.Lens.Tonemapper;
 
         // BRUTAL's Normalize throws on (0, 0, 0), because it has no direction. Shine straight down instead.
