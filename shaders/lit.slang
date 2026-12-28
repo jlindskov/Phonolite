@@ -169,6 +169,7 @@ float4 fragmentMain(VSOutput input) : SV_Target
     float3 color = (diffuse + specular) * pc.scene.lightColor * ndotl;
     color *= getShadow(input.worldPosition, normalize(input.normal));
     color += baseColor * pc.scene.ambient;   // a stand-in for light from the surroundings
+    color += material.emissive;   // its own light, so the sun and the shadows don't matter
 
     // Can be brighter than 1. tonemap.slang makes it fit the screen.
     return float4(color, 1.0);

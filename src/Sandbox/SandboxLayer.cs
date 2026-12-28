@@ -333,7 +333,9 @@ public sealed class SandboxLayer : Layer
             // | and not ||: || would skip drawing the later sliders while an earlier one is being changed.
             if (ImGui.ColorEdit4("Sphere"u8, ref _sphereMaterial.BaseColor)
                 | ImGui.SliderFloat("Sphere roughness"u8, ref _sphereMaterial.Roughness, 0f, 1f)
-                | ImGui.SliderFloat("Sphere metallic"u8, ref _sphereMaterial.Metallic, 0f, 1f))
+                | ImGui.SliderFloat("Sphere metallic"u8, ref _sphereMaterial.Metallic, 0f, 1f)
+                | ImGui.ColorEdit3("Sphere glow"u8, ref _sphereMaterial.EmissiveColor)
+                | ImGui.SliderFloat("Sphere glow strength"u8, ref _sphereMaterial.EmissiveStrength, 0f, 50f, "%.1f"u8, ImGuiSliderFlags.Logarithmic))
                 App.Renderer.UpdateMaterial(_sphereHandle, _sphereMaterial);
             if (ImGui.ColorEdit4("Cylinder"u8, ref _cylinderMaterial.BaseColor))
                 App.Renderer.UpdateMaterial(_cylinderHandle, _cylinderMaterial);

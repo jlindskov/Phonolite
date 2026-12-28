@@ -8,7 +8,7 @@ namespace Phonolite.Rendering;
 /// </summary>
 public sealed class Material
 {
-    /// <summary>Lit reacts to the light. Unlit shows the exact colour, and ignores Metallic and Roughness.</summary>
+    /// <summary>Lit reacts to the light. Unlit shows the exact colour, and ignores Metallic, Roughness and the glow.</summary>
     public MaterialShader Shader = MaterialShader.Lit;
 
     /// <summary>Multiplied with the texture.</summary>
@@ -25,4 +25,13 @@ public sealed class Material
     /// <summary>Small tilts per pixel, so a flat surface is lit as if it had bumps. Load it with TextureColorSpace.Linear.
     /// It needs a mesh with tangents that follow the picture.</summary>
     public TextureHandle NormalTexture = TextureHandle.FlatNormal;
+
+    /// <summary>The colour of the light the surface gives off by itself, also in the dark. EmissiveStrength says how much.</summary>
+    public float3 EmissiveColor = new float3(1f, 1f, 1f);
+
+    /// <summary>
+    /// 0 = doesn't glow. Above 1 it's brighter than a white surface in the sun, and the bloom puts a glow around it. It
+    /// only looks bright: it doesn't light up anything around it.
+    /// </summary>
+    public float EmissiveStrength = 0f;
 }
