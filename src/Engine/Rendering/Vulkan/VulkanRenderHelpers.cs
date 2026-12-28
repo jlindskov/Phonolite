@@ -60,4 +60,32 @@ internal static class Barriers
             ImageMemoryBarriers = &barrier,
         });
     }
+
+    // Waits only for what "from" did, and blocks only what "to" does.
+    public static unsafe void TransitionImage(
+        CommandBuffer commandBuffer,
+        VkImage image,
+        VkImageSubresourceRange range,
+        TextureUse from,
+        TextureUse to
+    )
+    {
+        var barrier = new VkImageMemoryBarrier2
+        {
+            SrcStageMask = from.Stage,
+            SrcAccessMask = from.Access,
+            DstStageMask = to.Stage,
+            DstAccessMask = to.Access,
+            OldLayout = from.Layout,
+            NewLayout = to.Layout,
+            Image = image,
+            SubresourceRange = range,
+        };
+
+        commandBuffer.PipelineBarrier2(new VkDependencyInfo
+        {
+            ImageMemoryBarrierCount = 1,
+            ImageMemoryBarriers = &barrier,
+        });
+    }
 }

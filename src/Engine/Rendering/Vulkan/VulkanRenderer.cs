@@ -42,6 +42,20 @@ internal sealed class VulkanRenderer : IRenderer, IImGuiRenderer
     private readonly int _sceneTextureSlot;   // where the tonemap pass finds the scene in the bindless array
     private readonly VulkanRenderContext _renderContext;
     private readonly VulkanUploader _uploader;
+
+    private readonly RenderGraph _graph = new();
+    private readonly GraphTexture _shadowMapTexture = new(Barriers.Depth);
+    private readonly GraphTexture _sceneColorTexture = new(Barriers.Color);
+    private readonly GraphTexture _sceneDepthTexture = new(Barriers.Depth);
+    private readonly GraphTexture _sceneResolvedTexture = new(Barriers.Color);
+    private readonly GraphTexture _windowTexture = new(Barriers.Color);   // another swapchain image every frame
+
+    // The passes' functions, kept here so that adding them to the graph doesn't make new objects every frame.
+    private readonly Action<CommandBuffer> _drawShadowPass;
+    private readonly Action<CommandBuffer> _drawScenePass;
+    private readonly Action<CommandBuffer> _drawTonemapPass;
+    private readonly Action<CommandBuffer> _drawUiPass;
+
     private readonly List<VulkanMesh> _meshes = [];   // index = MeshHandle.Id - 1; the render context reads the same list
     private readonly List<VulkanTexture> _textures = [];   // from CreateTexture; kept only to dispose them
 
@@ -123,6 +137,22 @@ internal sealed class VulkanRenderer : IRenderer, IImGuiRenderer
 
         // Added first, so it gets Id 0: what a draw uses when it has no material of its own.
         _materials.Add(new Material { BaseTexture = default });
+
+        _drawShadowPass = DrawShadowPass;
+        _drawScenePass = DrawScenePass;
+        _drawTonemapPass = DrawTonemapPass;
+        _drawUiPass = DrawUiPass;
+
+        _shadowMapTexture.SetImage(_shadowMap.Image);
+        SetSceneImages();
+    }
+
+    /// <summary>Tells the graph about the scene's images. Call it again when they've been made again.</summary>
+    private void SetSceneImages()
+    {
+        _sceneColorTexture.SetImage(_sceneTarget.ColorImage);
+        _sceneDepthTexture.SetImage(_sceneTarget.DepthImage);
+        _sceneResolvedTexture.SetImage(_sceneTarget.ResolvedImage);
     }
 
     public string DeviceName => _context.DeviceName;
@@ -141,6 +171,7 @@ internal sealed class VulkanRenderer : IRenderer, IImGuiRenderer
             if (!_swapchain.Recreate(size))
                 return null;   // the surface is 0x0 right now (minimizing); try again next frame
             _sceneTarget.Recreate(_swapchain.Extent);   // the swapchain has already waited for the GPU
+            SetSceneImages();
             _bindlessTextures.Update(_sceneTarget.ResolvedView, default, _sceneTextureSlot);   // it's a new image now
             _swapchainSize = size;
             _swapchainOutOfDate = false;
@@ -192,22 +223,11 @@ internal sealed class VulkanRenderer : IRenderer, IImGuiRenderer
 
         _renderContext.End();
         
-        using (Profiler.Scope("Record shadows"))
-            DrawShadowPass(frame.CommandBuffer);
-        using (Profiler.Scope("Record scene"))
-            DrawScenePass(frame.CommandBuffer);
-        DrawTonemapPass(frame.CommandBuffer);
-        
+        // Which image of the window we got changes every frame. It was last shown on screen.
+        _windowTexture.SetImage(_swapchain.GetImage(_imageIndex), TextureUse.Present);
 
-        if (_imGui is not null)
-        {
-            _gpuTimer.BeginPass(frame.CommandBuffer, "UI");
-            _imGui.Draw(frame.CommandBuffer, _imageIndex);   // on top of everything
-            _gpuTimer.EndPass(frame.CommandBuffer);
-        }
-
-        Barriers.TransitionImage(frame.CommandBuffer, _swapchain.GetImage(_imageIndex), Barriers.Color,
-            VkImageLayout.ColorAttachmentOptimal, VkImageLayout.PresentSrcKHR);
+        BuildGraph();
+        _graph.Execute(frame.CommandBuffer);
 
         frame.CommandBuffer.End();
 
@@ -270,15 +290,40 @@ internal sealed class VulkanRenderer : IRenderer, IImGuiRenderer
         _frameIndex = (_frameIndex + 1) % FramesInFlight;
     }
 
+    /// <summary>The frame's passes, in order, with the textures each one uses. The graph works out the barriers.</summary>
+    private void BuildGraph()
+    {
+        _graph.AddPass(_drawShadowPass)
+            .Overwrites(_shadowMapTexture, TextureUse.DepthWrite);
+
+        _graph.AddPass(_drawScenePass)
+            .Uses(_shadowMapTexture, TextureUse.ShaderRead)
+            .Overwrites(_sceneColorTexture, TextureUse.ColorWrite)
+            .Overwrites(_sceneResolvedTexture, TextureUse.ColorWrite)
+            .Overwrites(_sceneDepthTexture, TextureUse.DepthWrite);
+
+        _graph.AddPass(_drawTonemapPass)
+            .Uses(_sceneResolvedTexture, TextureUse.ShaderRead)
+            .Overwrites(_windowTexture, TextureUse.ColorWrite);
+
+        if (_imGui is not null)
+        {
+            _graph.AddPass(_drawUiPass)
+                .Uses(_windowTexture, TextureUse.ColorWrite);   // on top of the picture, so it needs what's there
+        }
+
+        // Draws nothing: it's only here to make the window's image ready to be shown.
+        _graph.AddPass(null)
+            .Uses(_windowTexture, TextureUse.Present);
+    }
+
     /// <summary>
     /// Draws the depth of the scene as the sun sees it into the shadow map. Runs every frame, also when nothing casts a
     /// shadow: then the clear leaves an empty map, which means everything is lit.
     /// </summary>
     private unsafe void DrawShadowPass(CommandBuffer commandBuffer)
     {
-        // Undefined: last frame's shadows are thrown away, and the clear below rewrites the map.
-        Barriers.TransitionImage(commandBuffer, _shadowMap.Image, Barriers.Depth,
-            VkImageLayout.Undefined, VkImageLayout.DepthAttachmentOptimal);
+        using var scope = Profiler.Scope("Record shadows");
 
         var depthAttachment = new VkRenderingAttachmentInfo
         {
@@ -308,22 +353,12 @@ internal sealed class VulkanRenderer : IRenderer, IImGuiRenderer
 
         commandBuffer.EndRendering();
         _gpuTimer.EndPass(commandBuffer);
-
-        // From here on, shaders can read it. The barrier waits for the drawing to finish.
-        Barriers.TransitionImage(commandBuffer, _shadowMap.Image, Barriers.Depth,
-            VkImageLayout.DepthAttachmentOptimal, VkImageLayout.ShaderReadOnlyOptimal);
     }
 
     /// <summary>Draws everything the layers asked for this frame into the HDR scene image.</summary>
     private unsafe void DrawScenePass(CommandBuffer commandBuffer)
     {
-        // Undefined each frame: last frame's colours and depth are thrown away, and the clears below rewrite them.
-        Barriers.TransitionImage(commandBuffer, _sceneTarget.ColorImage, Barriers.Color,
-            VkImageLayout.Undefined, VkImageLayout.ColorAttachmentOptimal);
-        Barriers.TransitionImage(commandBuffer, _sceneTarget.ResolvedImage, Barriers.Color,
-            VkImageLayout.Undefined, VkImageLayout.ColorAttachmentOptimal);
-        Barriers.TransitionImage(commandBuffer, _sceneTarget.DepthImage, Barriers.Depth,
-            VkImageLayout.Undefined, VkImageLayout.DepthAttachmentOptimal);
+        using var scope = Profiler.Scope("Record scene");
 
         // Draw into the MSAA image. EndRendering then averages the samples of each pixel into the resolved image.
         var colorAttachment = new VkRenderingAttachmentInfo
@@ -377,13 +412,6 @@ internal sealed class VulkanRenderer : IRenderer, IImGuiRenderer
     /// <summary>Turns the HDR scene into colours the window can show, and draws them into the swapchain image.</summary>
     private unsafe void DrawTonemapPass(CommandBuffer commandBuffer)
     {
-        // The scene pass wrote this image, and now a shader reads it. The barrier waits for the writing to finish.
-        Barriers.TransitionImage(commandBuffer, _sceneTarget.ResolvedImage, Barriers.Color,
-            VkImageLayout.ColorAttachmentOptimal, VkImageLayout.ShaderReadOnlyOptimal);
-        // This is the first pass that draws into the window's image. Undefined: what it showed before is thrown away.
-        Barriers.TransitionImage(commandBuffer, _swapchain.GetImage(_imageIndex), Barriers.Color,
-            VkImageLayout.Undefined, VkImageLayout.ColorAttachmentOptimal);
-
         var colorAttachment = new VkRenderingAttachmentInfo
         {
             ImageView = _swapchain.GetImageView(_imageIndex),
@@ -424,6 +452,14 @@ internal sealed class VulkanRenderer : IRenderer, IImGuiRenderer
         commandBuffer.Draw(3, 1, 0, 0);
 
         commandBuffer.EndRendering();
+        _gpuTimer.EndPass(commandBuffer);
+    }
+
+    /// <summary>Draws ImGui on top of everything. Only added to the graph when there is an ImGui.</summary>
+    private void DrawUiPass(CommandBuffer commandBuffer)
+    {
+        _gpuTimer.BeginPass(commandBuffer, "UI");
+        _imGui!.Draw(commandBuffer, _imageIndex);
         _gpuTimer.EndPass(commandBuffer);
     }
 
