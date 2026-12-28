@@ -14,6 +14,9 @@ internal sealed class FrameData : IDisposable
 
     /// <summary>This frame's copy of the MaterialTable, with room for every material. Mapped, like SceneBuffer.</summary>
     public VulkanBuffer MaterialBuffer { get; }
+
+    /// <summary>This frame's point lights, with room for PointLightData.MaxLights. Mapped, like SceneBuffer.</summary>
+    public VulkanBuffer PointLightBuffer { get; }
     public VkCommandPool CommandPool { get; }
     public CommandBuffer CommandBuffer { get; }
     public VkFence InFlight { get; }
@@ -56,6 +59,11 @@ internal sealed class FrameData : IDisposable
             VkBufferUsageFlags.StorageBufferBit | VkBufferUsageFlags.ShaderDeviceAddressBit,
             VmaAllocationCreateFlags.HostAccessSequentialWriteBit | VmaAllocationCreateFlags.MappedBit,
             $"Frame {index} material buffer");
+
+        PointLightBuffer = new VulkanBuffer(_context, (ulong)(PointLightData.MaxLights * Unsafe.SizeOf<PointLightData>()),
+            VkBufferUsageFlags.StorageBufferBit | VkBufferUsageFlags.ShaderDeviceAddressBit,
+            VmaAllocationCreateFlags.HostAccessSequentialWriteBit | VmaAllocationCreateFlags.MappedBit,
+            $"Frame {index} point light buffer");
     }
     
     
@@ -65,6 +73,7 @@ internal sealed class FrameData : IDisposable
         {
             SceneBuffer.Dispose();
             MaterialBuffer.Dispose();
+            PointLightBuffer.Dispose();
             _context.Device.DestroyFence(InFlight, null);
             _context.Device.DestroySemaphore(ImageAvailable, null);
             _context.Device.DestroyCommandPool(CommandPool, null);   // also frees the command buffers allocated from it

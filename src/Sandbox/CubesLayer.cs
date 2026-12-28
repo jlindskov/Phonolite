@@ -85,7 +85,7 @@ public sealed class CubesLayer : Layer
 
     public override void OnRender(IRenderContext context)
     {
-        context.BeginScene(_camera.GetView(), _renderSystem.Light, DebugView.None);
+        context.BeginScene(_camera.GetView(), _renderSystem.Light, _renderSystem.GetPointLights(), DebugView.None);
         _renderSystem.Render(context);
     }
 

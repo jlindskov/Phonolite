@@ -65,7 +65,8 @@ internal sealed class VulkanRenderContext(
         _recording = false;
     }
     
-    public void BeginScene(CameraView camera, DirectionalLight directionalLight, DebugView debugView = DebugView.None)
+    public void BeginScene(CameraView camera, DirectionalLight directionalLight, ReadOnlySpan<PointLight> pointLights,
+        DebugView debugView = DebugView.None)
     {
         Debug.Assert(_recording, "BeginScene called outside OnRender");
         // The GPU reads the buffer after the whole frame is recorded, so a second call would also change earlier draws.
@@ -97,7 +98,30 @@ internal sealed class VulkanRenderContext(
             ShadowBias = directionalLight.ShadowBias,
             ShadowNormalBias = directionalLight.ShadowNormalBias,
             SoftShadows = directionalLight.SoftShadows ? 1 : 0,
+            PointLightCount = WritePointLights(pointLights),
+            PointLights = _frameData.PointLightBuffer.Address.Value,
         }]);
+    }
+
+    /// <summary>Copies the lights into this frame's buffer, in the form the shader reads. Returns how many there are.</summary>
+    private int WritePointLights(ReadOnlySpan<PointLight> pointLights)
+    {
+        Debug.Assert(pointLights.Length <= PointLightData.MaxLights, "Point light limit reached");
+        int count = Math.Min(pointLights.Length, PointLightData.MaxLights);
+
+        // stackalloc: a small array on the stack, gone when the method returns. So there's no garbage.
+        Span<PointLightData> data = stackalloc PointLightData[count];
+        for (int i = 0; i < count; i++)
+        {
+            data[i] = new PointLightData
+            {
+                Position = pointLights[i].Position,
+                Range = MathF.Max(pointLights[i].Range, 0.001f),   // the shader divides by it
+                Color = pointLights[i].Color * pointLights[i].Intensity,
+            };
+        }
+        _frameData.PointLightBuffer.Write<PointLightData>(data);
+        return count;
     }
 
     /// <summary>

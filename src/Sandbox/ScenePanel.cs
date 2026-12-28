@@ -257,6 +257,12 @@ public sealed class ScenePanel
                 ImGui.Checkbox("Soft shadows"u8, ref light.SoftShadows);
                 break;
 
+            case PointLightComponent light:
+                ImGui.ColorEdit3("Colour"u8, ref light.Color);
+                ImGui.SliderFloat("Intensity"u8, ref light.Intensity, 0f, 100f, "%.2f"u8, ImGuiSliderFlags.Logarithmic);
+                ImGui.SliderFloat("Range"u8, ref light.Range, 0.1f, 50f, "%.1f"u8, clamp);   // no light from here on
+                break;
+
             case SoundSourceComponent source:
                 if (ImGui.Button("Play"u8))
                     source.Play();

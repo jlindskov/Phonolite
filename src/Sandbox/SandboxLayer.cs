@@ -35,6 +35,9 @@ public sealed class SandboxLayer : Layer
     private readonly Material _sphereMaterial = new() { BaseColor = new float4(0.8f, 0.1f, 0.1f, 1f) };
     private readonly Material _cylinderMaterial = new() { BaseColor = new float4(0.1f, 0.3f, 0.8f, 1f) };
 
+    // Inside the red sphere. A glowing material only looks bright, so this is what lights the things around it.
+    private readonly PointLightComponent _sphereLight = new();
+
     private bool _useSceneCamera;
 
     /// <summary>The world's camera while it's in use. Null means the fly camera, also when the world has no camera.</summary>
@@ -101,12 +104,22 @@ public sealed class SandboxLayer : Layer
         // From the right, high up and a little behind you. Only its rotation matters, not its place.
         AddEntity("Sun", new DirectionalLightComponent { LocalRotation = ScenePanel.FromAngles(new float3(-59.75f, 59f, 0f)) });
 
+        // A warm lamp in front of the crates. You can't see the lamp itself, only what it lights.
+        AddEntity("Lamp", new PointLightComponent
+        {
+            LocalPosition = new float3(-1f, 1f, -3.6f),
+            Color = new float3(1f, 0.5f, 0.15f),
+            Intensity = 6f,
+            Range = 6f,
+        });
+
         // The ground is Y = 0 and the shapes are 1 unit tall, so 0.5 stands them on it.
         AddMesh("Ground", _grid, _unlitWhite, float3.Zero);
         // The grid is only thin unlit lines, so this is what shadows fall on. Just below the grid, so they don't flicker.
         var floorMaterial = App.Renderer.CreateMaterial(new Material { BaseColor = new float4(0.5f, 0.5f, 0.5f, 1f), Roughness = 0.9f });
         AddMesh("Floor", _plane, floorMaterial, new float3(0f, -0.01f, 0f)).LocalScale = new float3(20f, 1f, 20f);   // as big as the grid
-        AddMesh("Red sphere", _sphere, _sphereHandle, new float3(-2f, 0.5f, -2f));
+        AddMesh("Red sphere", _sphere, _sphereHandle, new float3(-2f, 0.5f, -2f)).Entity!.AddComponent(_sphereLight);
+        UpdateSphereLight();
         // Squashed, to test the normals: its top should be evenly lit, like a flat surface.
         AddMesh("Squashed sphere", _sphere, _sphereHandle, new float3(-2f, 1.5f, -2f)).LocalScale = new float3(1.5f, 0.375f, 1.5f);
         AddMesh("Cylinder", _cylinder, _cylinderHandle, new float3(0f, 0.5f, -2f));
@@ -168,7 +181,16 @@ public sealed class SandboxLayer : Layer
         AddModel("Traffic cones", ModelLoader.Load(App.Renderer, "models/TrafficCone.glb"), new float3(-0.5f, 0.02f, 1.5f), 1.5f);
 
         // Tests glow textures: only the lit LEDs should glow, not the case or the LEDs that are off.
-        AddModel("Level meter", ModelLoader.Load(App.Renderer, "models/LevelMeter.glb"), new float3(-1.8f, 0.02f, 2.2f), 1f);
+        var meter = AddModel("Level meter", ModelLoader.Load(App.Renderer, "models/LevelMeter.glb"), new float3(-1.8f, 0.02f, 2.2f), 1f);
+        // One lamp for all the LEDs together, mostly green, like most of the lit ones. It's inside
+        // the case, just behind the front: in front of it, the case itself would get a bright green spot.
+        meter.Entity!.AddComponent(new PointLightComponent
+        {
+            LocalPosition = new float3(0f, 0.4f, 0.1f),
+            Color = new float3(0.3f, 1f, 0.2f),
+            Intensity = 1f,
+            Range = 3f,
+        });
 
         // Tests normal maps and tangents: real bumps next to flat squares that should look the same with a normal map.
         var bumps = ModelLoader.Load(App.Renderer, "models/NormalTangentMirrorTest.glb");
@@ -177,6 +199,17 @@ public sealed class SandboxLayer : Layer
         AddModel("Bumps, our tangents", ModelLoader.Load(App.Renderer, "models/NormalTangentTest.glb"), new float3(1.2f, 2.15f, 1.5f), 0.6f);
         // The first one again, mirrored by a scale of -1 on X: the real bumps are on the right now, and should still match.
         AddModel("Bumps, mirrored", bumps, new float3(3.1f, 2.15f, 1.5f), 0.6f).LocalScale = new float3(-0.6f, 0.6f, 0.6f);
+    }
+
+    /// <summary>
+    /// Makes the light in the red sphere match its glow. A glowing ball gives as much light as a lamp with an intensity of
+    /// pi * radius * radius * glow strength, so the glow and the light on the floor belong together.
+    /// </summary>
+    private void UpdateSphereLight()
+    {
+        const float radius = 0.5f;
+        _sphereLight.Color = _sphereMaterial.EmissiveColor;
+        _sphereLight.Intensity = MathF.PI * radius * radius * _sphereMaterial.EmissiveStrength;
     }
 
     /// <summary>Adds an entity with one mesh to the world. The entity is in the component's Entity property.</summary>
@@ -289,7 +322,7 @@ public sealed class SandboxLayer : Layer
 
     public override void OnRender(IRenderContext context)
     {
-        context.BeginScene(SceneCamera?.GetView() ?? _camera.GetView(), _renderSystem.Light, _debugView);
+        context.BeginScene(SceneCamera?.GetView() ?? _camera.GetView(), _renderSystem.Light, _renderSystem.GetPointLights(), _debugView);
 
         _renderSystem.Render(context);
     }
@@ -339,7 +372,10 @@ public sealed class SandboxLayer : Layer
                 | ImGui.SliderFloat("Sphere metallic"u8, ref _sphereMaterial.Metallic, 0f, 1f)
                 | ImGui.ColorEdit3("Sphere glow"u8, ref _sphereMaterial.EmissiveColor)
                 | ImGui.SliderFloat("Sphere glow strength"u8, ref _sphereMaterial.EmissiveStrength, 0f, 50f, "%.1f"u8, ImGuiSliderFlags.Logarithmic))
+            {
                 App.Renderer.UpdateMaterial(_sphereHandle, _sphereMaterial);
+                UpdateSphereLight();
+            }
             if (ImGui.ColorEdit4("Cylinder"u8, ref _cylinderMaterial.BaseColor))
                 App.Renderer.UpdateMaterial(_cylinderHandle, _cylinderMaterial);
 

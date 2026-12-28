@@ -37,6 +37,61 @@ float3 FresnelSchlick(float cosAngle, float3 f0)
     return f0 + (1.0 - f0) * pow(saturate(1.0 - cosAngle), 5.0);
 }
 
+// What a light needs to know about the point it shines on.
+struct Surface
+{
+    float3 baseColor;
+    float  metallic;
+    float  roughness;
+    float3 normal;     // with the normal map
+    float3 toCamera;   // direction from the point to the camera
+};
+
+// The light one lamp sends from this point to the camera. The same for every kind of light: they only differ in where
+// the light comes from and how much of it arrives.
+float3 getLight(Surface surface, float3 toLight, float3 lightColor)
+{
+    float3 halfway = normalize(toLight + surface.toCamera);   // a mirror facing this way sends the light to the camera
+
+    // saturate clamps to 0-1, so surfaces facing away don't get negative light.
+    float ndotl = saturate(dot(surface.normal, toLight));
+    float ndotv = saturate(dot(surface.normal, surface.toCamera));
+
+    // What's reflected head-on: 4% for everything that isn't metal, and the metal's own colour for metals.
+    float3 f0 = lerp(float3(0.04), surface.baseColor, surface.metallic);
+
+    float  distribution = DistributionGGX(saturate(dot(surface.normal, halfway)), surface.roughness);
+    float  geometry = GeometrySchlickGGX(ndotv, surface.roughness) * GeometrySchlickGGX(ndotl, surface.roughness);
+    float3 fresnel = FresnelSchlick(saturate(dot(halfway, surface.toCamera)), f0);
+
+    float3 specular = distribution * geometry * fresnel / max(4.0 * ndotv * ndotl, 1e-4);
+    // Light that wasn't reflected goes into the surface and comes out coloured. Metals swallow it instead.
+    float3 diffuse = (1.0 - fresnel) * (1.0 - surface.metallic) * surface.baseColor / PI;
+
+    return (diffuse + specular) * lightColor * ndotl;
+}
+
+// The light one lamp sends from this point to the camera.
+float3 getPointLight(Surface surface, float3 worldPosition, PointLight light)
+{
+    float3 offset = light.position - worldPosition;
+    float distanceSquared = dot(offset, offset);
+
+    // The light spreads out over a larger area the further it gets: twice as far away is a quarter of the light. That's
+    // the inverse square law, the same as for sound. The minimum stops it from becoming endless right at the lamp.
+    float fade = 1.0 / max(distanceSquared, 0.01);
+
+    // By itself that never reaches 0. So multiply it with a curve that stays close to 1 and then drops smoothly to
+    // exactly 0 at the range.
+    float distanceInRange = distanceSquared / (light.range * light.range);   // 0 = at the lamp, 1 = at its range
+    float window = saturate(1.0 - distanceInRange * distanceInRange);
+    fade *= window * window;
+
+    // Not normalize: that divides by zero when the point is exactly at the lamp.
+    float3 toLight = offset / sqrt(max(distanceSquared, 1e-8));
+    return getLight(surface, toLight, light.color * fade);
+}
+
 // Where a point in the world is in the shadow map: xy = the place in the picture, from 0 to 1, and z = how close it is
 // to the sun (1 = close, 0 = far). Outside 0 to 1, it isn't on the map.
 float3 getShadowPosition(float3 worldPosition)
@@ -146,28 +201,19 @@ float4 fragmentMain(VSOutput input) : SV_Target
     if (pc.scene.debugView == DEBUG_VIEW_SHADOW_MAP)
         return float4(showShadowMap(input.worldPosition), 1.0);
 
-    float3 toLight = -pc.scene.lightDirection;
-    float3 toCamera = normalize(pc.scene.cameraPosition - input.worldPosition);
-    float3 halfway = normalize(toLight + toCamera);   // a mirror facing this way sends the light to the camera
-
-    // saturate clamps to 0-1, so surfaces facing away don't get negative light.
-    float ndotl = saturate(dot(normal, toLight));
-    float ndotv = saturate(dot(normal, toCamera));
-
-    // What's reflected head-on: 4% for everything that isn't metal, and the metal's own colour for metals.
-    float3 f0 = lerp(float3(0.04), baseColor, metallic);
-
-    float  distribution = DistributionGGX(saturate(dot(normal, halfway)), roughness);
-    float  geometry = GeometrySchlickGGX(ndotv, roughness) * GeometrySchlickGGX(ndotl, roughness);
-    float3 fresnel = FresnelSchlick(saturate(dot(halfway, toCamera)), f0);
-
-    float3 specular = distribution * geometry * fresnel / max(4.0 * ndotv * ndotl, 1e-4);
-    // Light that wasn't reflected goes into the surface and comes out coloured. Metals swallow it instead.
-    float3 diffuse = (1.0 - fresnel) * (1.0 - metallic) * baseColor / PI;
+    Surface surface;
+    surface.baseColor = baseColor;
+    surface.metallic = metallic;
+    surface.roughness = roughness;
+    surface.normal = normal;
+    surface.toCamera = normalize(pc.scene.cameraPosition - input.worldPosition);
 
     // Only the sun is blocked. The ambient light below comes from all around, so it still gets there.
-    float3 color = (diffuse + specular) * pc.scene.lightColor * ndotl;
+    float3 color = getLight(surface, -pc.scene.lightDirection, pc.scene.lightColor);
     color *= getShadow(input.worldPosition, normalize(input.normal));
+    // The lamps add up. They have no shadow maps, so their light goes through things.
+    for (int i = 0; i < pc.scene.pointLightCount; i++)
+        color += getPointLight(surface, input.worldPosition, pc.scene.pointLights[i]);
     color += baseColor * pc.scene.ambient;   // a stand-in for light from the surroundings
     // Its own light, so the sun and the shadows don't matter. The texture says which parts of the surface glow.
     color += material.emissive * textures[material.emissiveIndex].Sample(input.uv).rgb;

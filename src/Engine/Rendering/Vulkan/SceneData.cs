@@ -21,4 +21,6 @@ internal struct SceneData
     public float ShadowBias;          // offset 184, towards the light, in world units
     public float ShadowNormalBias;    // offset 188, away from the surface, in world units
     public int SoftShadows;           // offset 192, 1 = on. Not a bool: that's 1 byte in C#, but 4 in the shader
+    public int PointLightCount;       // offset 196, how many of PointLights are in use
+    public ulong PointLights;         // offset 200, a GPU pointer to this frame's PointLightData. Must be on a multiple of 8
 }

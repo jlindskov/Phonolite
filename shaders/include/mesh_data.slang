@@ -12,6 +12,14 @@ struct Vertex
     float4 tangent;   // offset 44: xyz = the picture's right along the surface, w = -1 where the picture is mirrored
 };
 
+// A lamp: it shines in all directions from one point. Must match PointLightData in C#: 28 bytes.
+struct PointLight
+{
+    float3 position;   // offset 0, in world space
+    float  range;      // offset 12: no light from here on
+    float3 color;      // offset 16, colour * intensity
+};
+
 // The same for every draw in a frame. Must match SceneData in C#.
 struct SceneData
 {
@@ -26,6 +34,8 @@ struct SceneData
     float    shadowBias;       // offset 184, towards the light, in world units
     float    shadowNormalBias; // offset 188, away from the surface, in world units
     int      softShadows;      // offset 192, 1 = on
+    int      pointLightCount;  // offset 196, how many of pointLights are in use
+    PointLight* pointLights;   // offset 200
 };
 
 // How a surface looks. Must match MaterialData in C#: 52 bytes.
