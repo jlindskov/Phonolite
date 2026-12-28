@@ -20,9 +20,20 @@ public struct Transform
         Scale = new float3(1f, 1f, 1f);
     }
 
-    /// <summary>Scale first, then rotate, then move: the same order as in GltfImporter.</summary>
-    public readonly float4x4 ToMatrix() =>
-        float4x4.CreateScale(Scale) * float4x4.CreateFromQuaternion(Rotation) * float4x4.CreateTranslation(Position);
+    /// <summary>
+    /// Scale first, then rotate, then move: the same order as in GltfImporter. The same as multiplying a scale, a rotation
+    /// and a translation matrix, but written out, because most numbers in those are 0 or 1.
+    /// </summary>
+    public readonly float4x4 ToMatrix()
+    {
+        // The first three rows are where the X, Y and Z axes point, so scaling an axis is scaling its row.
+        var matrix = float4x4.CreateFromQuaternion(Rotation);
+        matrix.X *= Scale.X;
+        matrix.Y *= Scale.Y;
+        matrix.Z *= Scale.Z;
+        matrix.W = new float4(Position, 1f);   // the last row is the place
+        return matrix;
+    }
 
     /// <summary>
     /// Splits a matrix into its parts. A skewed one (made by turning something inside an unevenly scaled parent) has no
