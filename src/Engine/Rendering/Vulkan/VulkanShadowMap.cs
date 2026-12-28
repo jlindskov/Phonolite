@@ -14,7 +14,7 @@ internal sealed class VulkanShadowMap : IDisposable
     public const VkFormat Format = VkFormat.D32SFloat;
 
     /// <summary>Pixels along each side. More makes the shadows sharper, but doubling it takes 4 times the memory.</summary>
-    private const int Size = 2048;
+    public const int Size = 2048;
 
     // One is enough even with 2 frames in flight, as in VulkanSceneRenderTarget: the barrier before the shadow pass waits
     // until the previous frame has finished reading it.

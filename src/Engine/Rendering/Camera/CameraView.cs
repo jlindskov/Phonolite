@@ -11,6 +11,9 @@ public readonly struct CameraView
     /// <summary>Moves the world so the camera is at zero and looks along -Z.</summary>
     public float4x4 View { get; }
     public float3 Position { get; }
+
+    /// <summary>The way it looks, length 1.</summary>
+    public float3 Forward { get; }
     public CameraLens Lens { get; }
 
     /// <param name="cameraToWorld">
@@ -31,6 +34,7 @@ public readonly struct CameraView
         }
 
         Position = new float3(cameraToWorld.M41, cameraToWorld.M42, cameraToWorld.M43);
+        Forward = forward;
         View = float4x4.CreateLookTo(Position, forward, up);
         Lens = lens;
     }

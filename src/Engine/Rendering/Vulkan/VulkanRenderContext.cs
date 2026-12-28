@@ -17,6 +17,12 @@ internal sealed class VulkanRenderContext(
     VulkanPipeline litPipeline, VulkanPipeline unlitPipeline, VulkanPipeline shadowPipeline, VulkanBindlessTextures textures, IReadOnlyList<VulkanMesh> meshes,
     MaterialTable materials, int shadowMapSlot) : IRenderContext
 {
+    /// <summary>
+    /// How far in front of the camera the middle of the shadow map is, in world units. You see little of what's behind the
+    /// camera, so most of the map should be in front.
+    /// </summary>
+    private const float ShadowDistance = 10f;
+
     private bool _recording;
     private bool _sceneStarted;   // BeginScene was called this frame
     private FrameData _frameData = null!;
@@ -73,6 +79,8 @@ internal sealed class VulkanRenderContext(
 
         directionalLight.Direction = direction;   // the parameter is our own copy, so the layer's light doesn't change
 
+        var shadowCentre = camera.Position + camera.Forward * ShadowDistance;
+
         _frameData.SceneBuffer.Write<SceneData>([new SceneData()
         {
             ViewProjection = camera.GetViewProjection(_aspect),
@@ -81,7 +89,7 @@ internal sealed class VulkanRenderContext(
             LightColor =  directionalLight.Color * directionalLight.Intensity,
             Ambient = directionalLight.Ambient,
             DebugView = debugView,
-            LightViewProjection = directionalLight.GetViewProjection(),
+            LightViewProjection = directionalLight.GetViewProjection(shadowCentre, VulkanShadowMap.Size),
             ShadowMapIndex = shadowMapSlot,
             ShadowBias = directionalLight.ShadowBias,
             ShadowNormalBias = directionalLight.ShadowNormalBias,
